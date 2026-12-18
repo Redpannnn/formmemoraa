@@ -81,6 +81,16 @@
             <input id="bride_parents" name="bride_parents" type="text" maxlength="160" placeholder="mis. Bpk. Drs. Ramadhan &amp; Ibu Lestari" />
             <p class="field-error" data-error-for="bride_parents"></p>
           </div>
+          <div class="field">
+            <label for="groom_instagram">Instagram mempelai pria (opsional)</label>
+            <input id="groom_instagram" name="groom_instagram" type="text" maxlength="80" placeholder="mis. rizkypratama" />
+            <p class="field-error" data-error-for="groom_instagram"></p>
+          </div>
+          <div class="field">
+            <label for="bride_instagram">Instagram mempelai wanita (opsional)</label>
+            <input id="bride_instagram" name="bride_instagram" type="text" maxlength="80" placeholder="mis. anisaputri" />
+            <p class="field-error" data-error-for="bride_instagram"></p>
+          </div>
         </div>
       </fieldset>
 
@@ -110,9 +120,21 @@
               <p class="field-error" data-error-for="akad_date"></p>
             </div>
             <div class="field">
-              <label for="akad_time">Jam akad</label>
+              <label for="akad_time">Jam mulai akad</label>
               <input id="akad_time" name="akad_time" type="time" />
               <p class="field-error" data-error-for="akad_time"></p>
+            </div>
+            <div class="field span-2">
+              <label for="akad_time_end">Waktu selesai akad (opsional)</label>
+              <div class="time-end-row">
+                <select id="akad_time_end_mode" class="time-end-mode" data-for="akad_time_end" aria-label="Jenis waktu selesai akad">
+                  <option value="">Pilih…</option>
+                  <option value="jam">Jam tertentu</option>
+                  <option value="selesai">Sampai selesai</option>
+                </select>
+                <input id="akad_time_end" name="akad_time_end" type="time" disabled />
+              </div>
+              <p class="field-error" data-error-for="akad_time_end"></p>
             </div>
             <div class="field span-2">
               <label for="akad_venue">Nama tempat akad</label>
@@ -151,9 +173,21 @@
               <p class="field-error" data-error-for="resepsi_date"></p>
             </div>
             <div class="field">
-              <label for="resepsi_time">Jam resepsi</label>
+              <label for="resepsi_time">Jam mulai resepsi</label>
               <input id="resepsi_time" name="resepsi_time" type="time" />
               <p class="field-error" data-error-for="resepsi_time"></p>
+            </div>
+            <div class="field span-2">
+              <label for="resepsi_time_end">Waktu selesai resepsi (opsional)</label>
+              <div class="time-end-row">
+                <select id="resepsi_time_end_mode" class="time-end-mode" data-for="resepsi_time_end" aria-label="Jenis waktu selesai resepsi">
+                  <option value="">Pilih…</option>
+                  <option value="jam">Jam tertentu</option>
+                  <option value="selesai">Sampai selesai</option>
+                </select>
+                <input id="resepsi_time_end" name="resepsi_time_end" type="time" disabled />
+              </div>
+              <p class="field-error" data-error-for="resepsi_time_end"></p>
             </div>
             <div class="field span-2">
               <label for="resepsi_venue">Nama tempat resepsi</label>
@@ -192,9 +226,21 @@
               <p class="field-error" data-error-for="ngunduh_date"></p>
             </div>
             <div class="field">
-              <label for="ngunduh_time">Jam ngunduh mantu</label>
+              <label for="ngunduh_time">Jam mulai ngunduh mantu</label>
               <input id="ngunduh_time" name="ngunduh_time" type="time" />
               <p class="field-error" data-error-for="ngunduh_time"></p>
+            </div>
+            <div class="field span-2">
+              <label for="ngunduh_time_end">Waktu selesai ngunduh mantu (opsional)</label>
+              <div class="time-end-row">
+                <select id="ngunduh_time_end_mode" class="time-end-mode" data-for="ngunduh_time_end" aria-label="Jenis waktu selesai ngunduh mantu">
+                  <option value="">Pilih…</option>
+                  <option value="jam">Jam tertentu</option>
+                  <option value="selesai">Sampai selesai</option>
+                </select>
+                <input id="ngunduh_time_end" name="ngunduh_time_end" type="time" disabled />
+              </div>
+              <p class="field-error" data-error-for="ngunduh_time_end"></p>
             </div>
             <div class="field span-2">
               <label for="ngunduh_venue">Nama tempat ngunduh mantu</label>
@@ -220,14 +266,6 @@
             </div>
           </div>
         </div>
-
-        <div class="grid-2" style="margin-top:14px;">
-          <div class="field">
-            <label for="instagram">Instagram pasangan (opsional)</label>
-            <input id="instagram" name="instagram" type="text" maxlength="80" placeholder="mis. rizkyanisa" />
-            <p class="field-error" data-error-for="instagram"></p>
-          </div>
-        </div>
       </fieldset>
 
       <!-- 4. Cerita & Ekstra -->
@@ -240,13 +278,14 @@
             <p class="field-error" data-error-for="love_story"></p>
           </div>
           <div class="field">
-            <label for="gift_platform">Hadiah Pernikahan (opsional)</label>
-            <div class="gift-grid">
-              <input id="gift_platform" name="gift_platform" type="text" maxlength="40" placeholder="Platform (BRI, BCA, dll)" />
-              <input id="gift_number" name="gift_number" type="text" inputmode="numeric" maxlength="30" placeholder="Nomor rekening" />
-              <input id="gift_name" name="gift_name" class="gift-name" type="text" maxlength="120" placeholder="Nama (a.n.)" />
-            </div>
-            <p class="field-hint">Isi rekening hadiah pernikahan: platform (BRI, BCA, dll), nomor rekening, dan nama penerima.</p>
+            <label>Hadiah Pernikahan (opsional)</label>
+            <div id="gift-list"></div>
+            <button type="button" class="btn-add-gift" id="btn-add-gift">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              Tambah Hadiah
+            </button>
+            <p class="field-hint">Bisa lebih dari satu — klik "+ Tambah Hadiah" buat nambah rekening / e-wallet lainnya.</p>
+            <p class="field-error" data-error-for="gift_items"></p>
           </div>
           <div class="field">
             <label for="music_pref">Preferensi musik (opsional)</label>
