@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS orders (
   instagram       TEXT NOT NULL DEFAULT '',
   love_story      TEXT NOT NULL DEFAULT '',
   gift_info       TEXT NOT NULL DEFAULT '',
+  gift_platform   TEXT NOT NULL DEFAULT '',
+  gift_number     TEXT NOT NULL DEFAULT '',
+  gift_name       TEXT NOT NULL DEFAULT '',
   music_pref      TEXT NOT NULL DEFAULT '',
   customer_name   TEXT NOT NULL DEFAULT '',
   customer_phone  TEXT NOT NULL DEFAULT '',
@@ -138,6 +141,10 @@ async function migrateExisting(db) {
       ['ngunduh_venue', "TEXT NOT NULL DEFAULT ''"],
       ['ngunduh_address', "TEXT NOT NULL DEFAULT ''"],
       ['ngunduh_maps', "TEXT NOT NULL DEFAULT ''"],
+      // hadiah pernikahan: platform (BRI/BCA/dll) + nomor rekening + nama (a.n.)
+      ['gift_platform', "TEXT NOT NULL DEFAULT ''"],
+      ['gift_number', "TEXT NOT NULL DEFAULT ''"],
+      ['gift_name', "TEXT NOT NULL DEFAULT ''"],
     ];
     for (const [col, def] of additions) {
       if (!oCols.includes(col)) {
@@ -317,7 +324,7 @@ const ORDER_COLUMNS = `
   akad_date, akad_time, akad_venue, akad_address, akad_maps,
   resepsi_date, resepsi_time, resepsi_venue, resepsi_address, resepsi_maps,
   ngunduh_date, ngunduh_time, ngunduh_venue, ngunduh_address, ngunduh_maps,
-  instagram, love_story, gift_info, music_pref,
+  instagram, love_story, gift_info, gift_platform, gift_number, gift_name, music_pref,
   customer_name, customer_phone, notes, admin_notes, status,
   created_at, updated_at
 `;
@@ -382,9 +389,9 @@ export async function createOrder(env, data) {
           akad_date, akad_time, akad_venue, akad_address, akad_maps,
           resepsi_date, resepsi_time, resepsi_venue, resepsi_address, resepsi_maps,
           ngunduh_date, ngunduh_time, ngunduh_venue, ngunduh_address, ngunduh_maps,
-          instagram, love_story, gift_info, music_pref,
+          instagram, love_story, gift_info, gift_platform, gift_number, gift_name, music_pref,
           customer_name, customer_phone, notes, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'baru')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'baru')`,
         [
           code, data.design_id, data.design_name, data.price,
           data.groom_nickname, data.groom_name, data.bride_nickname, data.bride_name,
@@ -392,7 +399,7 @@ export async function createOrder(env, data) {
           data.akad_date, data.akad_time, data.akad_venue, data.akad_address, data.akad_maps,
           data.resepsi_date, data.resepsi_time, data.resepsi_venue, data.resepsi_address, data.resepsi_maps,
           data.ngunduh_date, data.ngunduh_time, data.ngunduh_venue, data.ngunduh_address, data.ngunduh_maps,
-          data.instagram, data.love_story, data.gift_info, data.music_pref,
+          data.instagram, data.love_story, data.gift_info, data.gift_platform, data.gift_number, data.gift_name, data.music_pref,
           data.customer_name, data.customer_phone, data.notes,
         ]
       );
