@@ -84,7 +84,21 @@ export function validateOrder(body, design) {
   data.instagram = cleanStr(body.instagram, 80).replace(/^@+/, '');
 
   data.love_story = cleanStr(body.love_story, 2000, { multiline: true });
-  data.gift_info = cleanStr(body.gift_info, 300, { multiline: true });
+
+  // hadiah pernikahan: platform (BRI, BCA, dll) + nomor rekening + nama (a.n.)
+  data.gift_platform = cleanStr(body.gift_platform, 40);
+  data.gift_number = cleanStr(body.gift_number, 30);
+  data.gift_name = cleanStr(body.gift_name, 120);
+  // gift_info tetap diisi (format ringkas) supaya CSV/export & data lama tetap kompatibel
+  const giftParts = [
+    data.gift_platform,
+    data.gift_number,
+    data.gift_name ? `a.n. ${data.gift_name}` : '',
+  ].filter(Boolean);
+  data.gift_info = giftParts.length
+    ? giftParts.join(' · ')
+    : cleanStr(body.gift_info, 300, { multiline: true });
+
   data.music_pref = cleanStr(body.music_pref, 160);
 
   data.customer_name = cleanStr(body.customer_name, 120);
