@@ -1,0 +1,594 @@
+/* Dashboard admin: stats, analytics, tabel pesanan, drawer detail, kelola desain, pengaturan, export CSV. */
+window.Dashboard = (function () {
+  'use strict';
+
+  let orders = [];
+  let designs = [];
+  let filters = { q: '', status: '', design: '' };
+  let loaded = false;
+
+  // ================= INIT =================
+  function init() {
+    document.getElementById('btn-refresh').addEventListener('click', refresh);
+    document.getElementById('btn-export').addEventListener('click', exportCsv);
+    document.getElementById('btn-designs').addEventListener('click', openDesignManager);
+    document.getElementById('btn-settings').addEventListener('click', openSettings);
+
+    document.getElementById('search-orders').addEventListener('input', U.debounce((e) => {
+      filters.q = e.target.value.trim();
+      renderTable();
+    }, 250));
+
+    document.getElementById('filter-design').addEventListener('change', (e) => {
+      filters.design = e.target.value;
+      renderTable();
+    });
+
+    document.getElementById('status-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('.status-tab');
+      if (!btn) return;
+      document.querySelectorAll('.status-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      filters.status = btn.dataset.status || '';
+      renderTable();
+    });
+  }
+
+  async function refresh() {
+    const sub = document.getElementById('dash-updated');
+    sub.textContent = 'Memuat data…';
+    try {
+      const [statsRes, ordersRes, designsRes] = await Promise.all([
+        U.api('/api/stats'),
+        U.api('/api/orders'),
+        U.api('/api/designs?all=1'),
+      ]);
+      renderStats(statsRes.stats);
+      orders = ordersRes.orders;
+      designs = designsRes.designs;
+      renderDesignFilter();
+      renderTable();
+      loaded = true;
+      sub.textContent = 'Terakhir diperbarui ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+    } catch (err) {
+      sub.textContent = err.status === 401 ? 'Sesi berakhir — login lagi ya.' : 'Gagal memuat: ' + err.message;
+      if (err.status === 401) document.dispatchEvent(new CustomEvent('admin:logout'));
+    }
+  }
+
+  function ensureLoaded() { if (!loaded) refresh(); }
+
+  // ================= STATS =================
+  function renderStats(stats) {
+    document.getElementById('stat-total').textContent = stats.total_orders;
+    document.getElementById('stat-baru').textContent = stats.by_status.baru || 0;
+    document.getElementById('stat-diproses').textContent = stats.by_status.diproses || 0;
+    document.getElementById('stat-selesai').textContent = stats.by_status.selesai || 0;
+    document.getElementById('stat-revenue').textContent = U.fmtRp(stats.revenue);
+
+    // chips status
+    const chips = [
+      ['gold', 'Baru', stats.by_status.baru || 0],
+      ['blue', 'Diproses', stats.by_status.diproses || 0],
+      ['green', 'Selesai', stats.by_status.selesai || 0],
+      ['red', 'Batal', stats.by_status.batal || 0],
+    ];
+    document.getElementById('status-chips').innerHTML = chips
+      .map(([cls, label, n]) => `<span class="chip ${cls}">${label}: ${n}</span>`)
+      .join('');
+
+    // popular
+    const pop = document.getElementById('popular-list');
+    if (!stats.popular.length) {
+      pop.innerHTML = '<p class="loading-note">Belum ada pesanan.</p>';
+    } else {
+      const max = Math.max(...stats.popular.map((p) => p.count));
+      pop.innerHTML = stats.popular.map((p, i) => `
+        <div class="popular-item">
+          <span class="popular-rank">${i + 1}</span>
+          <div class="popular-main">
+            <div class="popular-name" title="${U.esc(p.design_name)}">${U.esc(p.design_name)}</div>
+            <div class="popular-bar"><span style="width:${Math.max(6, Math.round((p.count / max) * 100))}%"></span></div>
+          </div>
+          <div class="popular-count">
+            <div class="popular-n">${p.count}x</div>
+            <div class="popular-rev">${U.fmtRp(p.revenue)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // daily chart 14 hari terakhir (dari stats.daily — hari tanpa order = 0)
+    const chart = document.getElementById('daily-chart');
+    const days = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000);
+      days.push(d.toISOString().slice(0, 10)); // key daily dari server pakai tanggal WIB
+    }
+    // server menghitung d = tanggal WIB; sesuaikan offset +7 jam
+    const daysWib = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(Date.now() + 7 * 3600000 - i * 86400000);
+      daysWib.push(d.toISOString().slice(0, 10));
+    }
+    const maxDaily = Math.max(1, ...daysWib.map((d) => stats.daily[d] || 0));
+    chart.innerHTML = daysWib.map((d, i) => {
+      const n = stats.daily[d] || 0;
+      const h = n === 0 ? 3 : Math.max(8, Math.round((n / maxDaily) * 96));
+      const day = d.slice(8);
+      return `<div class="daily-col">
+        <div class="daily-bar" style="height:${h}px" data-tip="${d}: ${n} pesanan"></div>
+        <span class="daily-date">${i % 2 === 0 ? day : ''}</span>
+      </div>`;
+    }).join('');
+  }
+
+  // ================= TABLE =================
+  function renderDesignFilter() {
+    const sel = document.getElementById('filter-design');
+    const current = sel.value;
+    sel.innerHTML = '<option value="">Semua desain</option>' +
+      designs.map((d) => `<option value="${U.esc(d.id)}">${U.esc(d.name)}</option>`).join('');
+    sel.value = current;
+  }
+
+  function filteredOrders() {
+    const q = filters.q.toLowerCase();
+    return orders.filter((o) => {
+      if (filters.status && o.status !== filters.status) return false;
+      if (filters.design && o.design_id !== filters.design) return false;
+      if (q) {
+        const hay = [o.order_code, o.groom_nickname, o.groom_name, o.bride_nickname, o.bride_name,
+          o.customer_name, o.customer_phone].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function eventDate(o) {
+    const d = o.akad_date || o.resepsi_date || o.ngunduh_date || '';
+    return d ? U.fmtDateWIB(d) : '-';
+  }
+
+  function renderTable() {
+    const body = document.getElementById('orders-body');
+    const empty = document.getElementById('orders-empty');
+    const rows = filteredOrders();
+    empty.hidden = rows.length > 0;
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="7" class="loading-note">${orders.length ? 'Tidak ada yang cocok dengan filter.' : 'Belum ada pesanan.'}</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map((o) => `
+      <tr class="row-click" data-id="${o.id}" data-code="${U.esc(o.order_code)}">
+        <td class="cell-code">${U.esc(o.order_code)}</td>
+        <td>${U.esc(o.groom_nickname)} &amp; ${U.esc(o.bride_nickname)}</td>
+        <td>${U.esc(o.design_name)}</td>
+        <td class="cell-muted">${U.esc(eventDate(o))}</td>
+        <td>${U.fmtRp(o.price)}</td>
+        <td>${U.statusBadge(o.status)}</td>
+        <td class="cell-muted" title="${U.esc(U.fmtDateTimeWIB(o.created_at))}">${U.esc(U.relTime(o.created_at))}</td>
+      </tr>
+    `).join('');
+    body.querySelectorAll('tr').forEach((tr) => {
+      tr.addEventListener('click', () => {
+        const order = orders.find((x) => String(x.id) === tr.dataset.id);
+        if (order) openDrawer(order);
+      });
+    });
+  }
+
+  // ================= DRAWER DETAIL =================
+  function openDrawer(listItem) {
+    // ambil detail lengkap (termasuk field panjang)
+    U.api(`/api/orders/${listItem.id}`).then(({ order }) => renderDrawer(order)).catch((err) => {
+      U.toast('Gagal memuat detail: ' + err.message, 'err');
+    });
+
+    // tampilkan drawer kosong dulu supaya terasa responsif
+    const root = document.getElementById('drawer-root');
+    root.innerHTML = `
+      <div class="drawer-overlay"></div>
+      <aside class="drawer" aria-label="Detail pesanan">
+        <div class="drawer-head">
+          <div>
+            <h3>Memuat detail…</h3>
+            <span class="code-line">${U.esc(listItem.order_code)}</span>
+          </div>
+          <button class="drawer-close" aria-label="Tutup">&times;</button>
+        </div>
+        <div class="drawer-body"><p class="loading-note">Memuat…</p></div>
+      </aside>
+    `;
+    attachDrawerShell();
+  }
+
+  function attachDrawerShell() {
+    const root = document.getElementById('drawer-root');
+    const overlay = root.querySelector('.drawer-overlay');
+    const drawer = root.querySelector('.drawer');
+    requestAnimationFrame(() => { overlay.classList.add('open'); drawer.classList.add('open'); });
+    const close = () => {
+      overlay.classList.remove('open');
+      drawer.classList.remove('open');
+      setTimeout(() => { root.innerHTML = ''; }, 220);
+    };
+    overlay.addEventListener('click', close);
+    root.querySelector('.drawer-close').addEventListener('click', close);
+    return close;
+  }
+
+  function row(label, value, opts = {}) {
+    if (value === undefined || value === null || value === '') return '';
+    const cls = opts.link ? ' class="link"' : '';
+    const content = opts.link
+      ? `<a href="${U.esc(value)}" target="_blank" rel="noopener">${U.esc(value)}</a>`
+      : U.esc(value);
+    return `<div class="drawer-row"><dt>${U.esc(label)}</dt><dd${cls}>${content}</dd></div>`;
+  }
+
+  function eventGroup(label, ev) {
+    const hasAny = ev.date || ev.time || ev.venue || ev.address || ev.maps;
+    if (!hasAny) return '';
+    return `
+      <div class="event-detail">
+        <div class="event-detail-title">${U.esc(label)}</div>
+        ${row('Tanggal', [ev.date ? U.fmtDateWIB(ev.date) : '', ev.time].filter(Boolean).join(' · '))}
+        ${row('Tempat', ev.venue)}
+        ${row('Alamat', ev.address)}
+        ${row('Google Maps', ev.maps, { link: true })}
+      </div>
+    `;
+  }
+
+  function renderDrawer(order) {
+    const root = document.getElementById('drawer-root');
+    const head = root.querySelector('.drawer-head');
+    const body = root.querySelector('.drawer-body');
+    if (!head || !body) return;
+    head.innerHTML = `
+      <div>
+        <h3>${U.esc(order.groom_nickname)} &amp; ${U.esc(order.bride_nickname)}</h3>
+        <span class="code-line">${U.esc(order.order_code)} · ${U.esc(order.design_name)} · ${U.fmtRp(order.price)}</span>
+      </div>
+      <button class="drawer-close" aria-label="Tutup">&times;</button>
+    `;
+    head.querySelector('.drawer-close').addEventListener('click', () => {
+      document.getElementById('drawer-root').innerHTML = '';
+    });
+
+    body.innerHTML = `
+      <div class="drawer-actions">
+        ${U.STATUS_ORDER.map((s) => `<button type="button" class="mini-btn act-status" data-status="${s}">Tandai ${U.esc(U.STATUS_LABELS[s])}</button>`).join('')}
+        <button type="button" class="mini-btn act-status" data-status="batal">Tandai Batal</button>
+      </div>
+      <div class="drawer-actions">
+        <a class="btn-primary" style="padding:10px 18px" target="_blank" rel="noopener"
+           href="${U.esc(U.waLink(order.customer_phone, `Halo ${order.customer_name}! Terima kasih sudah memesan undangan digital (${order.order_code}).`))}">
+          Chat WA Client
+        </a>
+        <button type="button" class="btn-ghost" data-copy-code>Salin Kode</button>
+        <button type="button" class="btn-ghost" data-copy-data>Salin Semua Data</button>
+      </div>
+
+      <div class="drawer-group">
+        <h4>Status Pesanan</h4>
+        ${U.statusBadge(order.status)}
+        <p class="cell-muted" style="margin:6px 0 0; font-size:12px;">
+          Dipesan ${U.esc(U.fmtDateTimeWIB(order.created_at))} · Diubah ${U.esc(U.fmtDateTimeWIB(order.updated_at))}
+        </p>
+      </div>
+
+      <div class="drawer-group">
+        <h4>Data Mempelai</h4>
+        ${row('Pria (panggilan)', order.groom_nickname)}
+        ${row('Pria (lengkap)', order.groom_name)}
+        ${row('Ortu pria', order.groom_parents)}
+        ${row('Wanita (panggilan)', order.bride_nickname)}
+        ${row('Wanita (lengkap)', order.bride_name)}
+        ${row('Ortu wanita', order.bride_parents)}
+      </div>
+
+      <div class="drawer-group">
+        <h4>Detail Acara</h4>
+        ${eventGroup('Akad Nikah', { date: order.akad_date, time: order.akad_time, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps })}
+        ${eventGroup('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps })}
+        ${eventGroup('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps })}
+        ${row('Instagram', order.instagram ? '@' + order.instagram : '')}
+      </div>
+
+      <div class="drawer-group">
+        <h4>Ekstra</h4>
+        ${row('Love story', order.love_story)}
+        ${row('Rekening kado', order.gift_info)}
+        ${row('Musik', order.music_pref)}
+      </div>
+
+      <div class="drawer-group">
+        <h4>Data Pemesan</h4>
+        ${row('Nama', order.customer_name)}
+        ${row('WhatsApp', order.customer_phone)}
+        ${row('Catatan', order.notes)}
+      </div>
+
+      <div class="drawer-group drawer-notes">
+        <h4>Catatan Internal</h4>
+        <textarea id="admin-notes" placeholder="Tulis catatan kerja (progress, link preview, dsb.)">${U.esc(order.admin_notes || '')}</textarea>
+        <div style="margin-top:8px; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn-ghost" data-save-notes>Simpan Catatan</button>
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll('.act-status').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const { order: updated } = await U.api(`/api/orders/${order.id}`, {
+            method: 'PATCH', body: { status: btn.dataset.status },
+          });
+          U.toast(`Status jadi "${U.STATUS_LABELS[updated.status]}"`, 'ok');
+          await refresh();
+          renderDrawer(updated);
+        } catch (err) {
+          U.toast('Gagal mengubah status: ' + err.message, 'err');
+        }
+      });
+    });
+    body.querySelector('[data-copy-code]').addEventListener('click', () => U.copyText(order.order_code));
+    body.querySelector('[data-copy-data]').addEventListener('click', () => {
+      const evLine = (label, ev) => (ev.date || ev.time || ev.venue || ev.address || ev.maps)
+        ? `${label}: ${ev.date || '-'} ${ev.time || ''} — ${ev.venue || '-'} (${ev.address || '-'}) Maps: ${ev.maps || '-'}`.replace(/\s+/g, ' ')
+        : `${label}: -`;
+      const lines = [
+        `Kode: ${order.order_code}`,
+        `Desain: ${order.design_name} (${U.fmtRp(order.price)})`,
+        `Mempelai: ${order.groom_nickname} (${order.groom_name}) & ${order.bride_nickname} (${order.bride_name})`,
+        `Ortu: ${order.groom_parents || '-'} / ${order.bride_parents || '-'}`,
+        evLine('Akad', { date: order.akad_date, time: order.akad_time, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps }),
+        evLine('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps }),
+        evLine('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps }),
+        `IG: ${order.instagram ? '@' + order.instagram : '-'}`,
+        `Story: ${order.love_story || '-'}`,
+        `Kado: ${order.gift_info || '-'}`,
+        `Musik: ${order.music_pref || '-'}`,
+        `Pemesan: ${order.customer_name} (${order.customer_phone})`,
+        `Catatan: ${order.notes || '-'}`,
+      ];
+      U.copyText(lines.join('\n'));
+    });
+    body.querySelector('[data-save-notes]').addEventListener('click', async () => {
+      try {
+        await U.api(`/api/orders/${order.id}`, {
+          method: 'PATCH', body: { admin_notes: document.getElementById('admin-notes').value },
+        });
+        U.toast('Catatan tersimpan', 'ok');
+        refresh();
+      } catch (err) {
+        U.toast('Gagal menyimpan: ' + err.message, 'err');
+      }
+    });
+  }
+
+  // ================= DESIGN MANAGER =================
+  const CATEGORY_LABELS = {
+    adat: 'Adat', minimalis: 'Minimalis', ilustrasi: 'Ilustrasi',
+    luxury: 'Luxury', 'photo-series': 'Photo Series', floral: 'Floral',
+  };
+  function catLabel(cat) {
+    const key = String(cat || '').toLowerCase();
+    if (CATEGORY_LABELS[key]) return CATEGORY_LABELS[key];
+    if (!key) return 'Tanpa kategori';
+    return key.charAt(0).toUpperCase() + key.slice(1);
+  }
+
+  async function openDesignManager() {
+    let m;
+    const render = (list, msg) => {
+      m.el.querySelector('.design-list').innerHTML = (msg ? `<p class="loading-note">${U.esc(msg)}</p>` : '') +
+        (list.length ? list.map((d) => `
+          <div class="design-row" data-id="${U.esc(d.id)}">
+            <div class="info">
+              <div class="name">${U.esc(d.name)} ${d.is_active ? '' : '<span class="inactive-tag">NONAKTIF</span>'}</div>
+              <div class="desc">${U.fmtRp(d.price)} · ${U.esc(catLabel(d.category))}</div>
+            </div>
+            <div class="tools">
+              <button type="button" class="mini-btn" data-copy-link title="Salin link order desain ini">Salin Link</button>
+              <button type="button" class="mini-btn" data-edit>Edit</button>
+              <button type="button" class="mini-btn danger" data-del>Hapus</button>
+            </div>
+          </div>
+        `).join('') : '<p class="loading-note">Belum ada desain.</p>');
+    };
+
+    m = U.openModal(`
+      <div class="modal-head"><h3>Kelola Desain Undangan</h3><button class="drawer-close" data-close>&times;</button></div>
+      <div class="modal-body">
+        <p class="cell-muted" style="margin:0 0 12px; font-size:12.5px;">
+          Desain yang aktif otomatis muncul di form pemesanan. Tombol "Salin Link" menghasilkan
+          link <code>?design=…</code> buat dipasang di web template kamu.
+        </p>
+        <div class="design-list"><p class="loading-note">Memuat…</p></div>
+        <button type="button" class="btn-outline" data-add>+ Tambah Desain</button>
+      </div>
+    `, { wide: true });
+
+    m.el.querySelector('[data-add]').addEventListener('click', () => designForm(null, () => reloadManager(m, render)));
+    m.el.querySelector('.design-list').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const rowEl = btn.closest('.design-row');
+      const id = rowEl.dataset.id;
+      const d = designs.find((x) => x.id === id);
+      if (btn.dataset.copyLink !== undefined) {
+        const link = `${location.origin}/?design=${encodeURIComponent(id)}`;
+        U.copyText(link);
+      } else if (btn.dataset.edit !== undefined) {
+        designForm(d, () => reloadManager(m, render));
+      } else if (btn.dataset.del !== undefined) {
+        const ok = await U.confirmDlg('Hapus desain?', `Desain "${d.name}" akan dihapus dari form. Riwayat pesanan lama tetap tersimpan.`, { okLabel: 'Hapus' });
+        if (!ok) return;
+        try {
+          await U.api(`/api/designs/${id}`, { method: 'DELETE' });
+          U.toast('Desain dihapus', 'ok');
+          reloadManager(m, render);
+        } catch (err) {
+          U.toast('Gagal hapus: ' + err.message, 'err');
+        }
+      }
+    });
+
+    reloadManager(m, render);
+  }
+
+  async function reloadManager(m, render) {
+    render([], 'Memuat…');
+    try {
+      const data = await U.api('/api/designs?all=1');
+      designs = data.designs;
+      render(designs, '');
+      renderDesignFilter();
+    } catch (err) {
+      render([], 'Gagal memuat: ' + err.message);
+    }
+  }
+
+  function designForm(design, onDone) {
+    const isNew = !design;
+    const catOptions = ['adat', 'minimalis', 'ilustrasi', 'luxury', 'photo-series', 'floral'];
+    const currentCat = design ? String(design.category || '').toLowerCase() : '';
+    const catList = [...new Set([...catOptions, currentCat].filter(Boolean))];
+    const m = U.openModal(`
+      <div class="modal-head"><h3>${isNew ? 'Tambah Desain' : 'Edit Desain'}</h3><button class="drawer-close" data-close>&times;</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Nama desain <em>*</em></label>
+          <input id="d-name" maxlength="120" placeholder="mis. Parahyangan" value="${U.esc(design?.name || '')}" />
+        </div>
+        <div class="field">
+          <label>Harga (Rupiah) <em>*</em></label>
+          <input id="d-price" type="number" min="0" step="1000" value="${design ? Number(design.price) : ''}" placeholder="mis. 45000" />
+        </div>
+        <div class="field">
+          <label>Kategori</label>
+          <select id="d-cat">
+            ${catList.map((c) => `<option value="${U.esc(c)}" ${currentCat === c ? 'selected' : ''}>${U.esc(catLabel(c))}</option>`).join('')}
+            <option value="" ${!currentCat ? 'selected' : ''}>Tanpa kategori</option>
+          </select>
+        </div>
+        <div class="field" style="display:flex; align-items:center; gap:8px;">
+          <input id="d-active" type="checkbox" style="width:auto" ${(!design || design.is_active) ? 'checked' : ''} />
+          <label for="d-active" style="margin:0;">Tampil di form pemesanan</label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" data-cancel>Batal</button>
+          <button type="button" class="btn-primary" data-save>Simpan</button>
+        </div>
+      </div>
+    `);
+    m.el.querySelector('[data-cancel]').addEventListener('click', m.close);
+    m.el.querySelector('[data-save]').addEventListener('click', async () => {
+      const name = m.el.querySelector('#d-name').value.trim();
+      const price = Number(m.el.querySelector('#d-price').value);
+      if (!name) { U.toast('Nama desain wajib diisi', 'err'); return; }
+      if (!price || price < 0) { U.toast('Harga tidak valid', 'err'); return; }
+      const body = {
+        name,
+        price,
+        category: m.el.querySelector('#d-cat').value,
+        is_active: m.el.querySelector('#d-active').checked,
+      };
+      try {
+        if (isNew) await U.api('/api/designs', { method: 'POST', body });
+        else await U.api(`/api/designs/${design.id}`, { method: 'PUT', body });
+        U.toast(isNew ? 'Desain ditambahkan' : 'Desain diperbarui', 'ok');
+        m.close();
+        onDone && onDone();
+      } catch (err) {
+        U.toast('Gagal menyimpan: ' + err.message, 'err');
+      }
+    });
+  }
+
+  // ================= SETTINGS =================
+  async function openSettings() {
+    let settings;
+    try {
+      settings = (await U.api('/api/settings')).settings;
+    } catch (err) {
+      U.toast('Gagal memuat pengaturan: ' + err.message, 'err');
+      return;
+    }
+    const m = U.openModal(`
+      <div class="modal-head"><h3>Pengaturan</h3><button class="drawer-close" data-close>&times;</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Nama brand / situs</label>
+          <input id="s-name" maxlength="160" value="${U.esc(settings.site_name)}" />
+        </div>
+        <div class="field">
+          <label>Nomor WhatsApp admin (format 62…)</label>
+          <input id="s-wa" maxlength="16" value="${U.esc(settings.wa_number)}" placeholder="62812xxxxxxx" />
+        </div>
+        <div class="field">
+          <label>Teks hero di halaman form</label>
+          <textarea id="s-hero" maxlength="300" rows="3">${U.esc(settings.hero_text)}</textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" data-cancel>Batal</button>
+          <button type="button" class="btn-primary" data-save>Simpan</button>
+        </div>
+      </div>
+    `);
+    m.el.querySelector('[data-cancel]').addEventListener('click', m.close);
+    m.el.querySelector('[data-save]').addEventListener('click', async () => {
+      try {
+        const data = await U.api('/api/settings', {
+          method: 'PUT',
+          body: {
+            site_name: m.el.querySelector('#s-name').value.trim(),
+            wa_number: m.el.querySelector('#s-wa').value.trim(),
+            hero_text: m.el.querySelector('#s-hero').value.trim(),
+          },
+        });
+        U.toast('Pengaturan tersimpan', 'ok');
+        m.close();
+        document.dispatchEvent(new CustomEvent('config:updated', { detail: data.settings }));
+        refresh();
+      } catch (err) {
+        U.toast('Gagal menyimpan: ' + err.message, 'err');
+      }
+    });
+  }
+
+  // ================= EXPORT CSV =================
+  function exportCsv() {
+    if (!orders.length) { U.toast('Belum ada data buat diexport', 'err'); return; }
+    const cols = [
+      'order_code', 'status', 'design_name', 'price',
+      'groom_nickname', 'groom_name', 'bride_nickname', 'bride_name', 'groom_parents', 'bride_parents',
+      'akad_date', 'akad_time', 'akad_venue', 'akad_address', 'akad_maps',
+      'resepsi_date', 'resepsi_time', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
+      'ngunduh_date', 'ngunduh_time', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
+      'instagram', 'love_story', 'gift_info', 'music_pref',
+      'customer_name', 'customer_phone', 'notes', 'admin_notes',
+      'created_at', 'updated_at',
+    ];
+    const escCsv = (v) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+    const lines = [cols.join(',')];
+    for (const o of filteredOrders()) {
+      lines.push(cols.map((c) => escCsv(o[c])).join(','));
+    }
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pesanan-undangan-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    U.toast(`CSV berisi ${filteredOrders().length} pesanan terunduh`, 'ok');
+  }
+
+  return { init, refresh, ensureLoaded };
+})();

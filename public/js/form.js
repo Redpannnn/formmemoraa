@@ -1,0 +1,286 @@
+/* Logika form pemesanan (client view). */
+window.FormView = (function () {
+  'use strict';
+
+  let designs = [];
+  let selectedDesign = null;
+  let submitting = false;
+
+  const FIELDS = [
+    'groom_nickname', 'groom_name', 'bride_nickname', 'bride_name', 'groom_parents', 'bride_parents',
+    'akad_date', 'akad_time', 'akad_venue', 'akad_address', 'akad_maps',
+    'resepsi_date', 'resepsi_time', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
+    'ngunduh_date', 'ngunduh_time', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
+    'instagram',
+    'love_story', 'gift_info', 'music_pref',
+    'customer_name', 'customer_phone', 'notes',
+  ];
+
+  // urutan & label kategori — mengikuti katalog Memoraa (template.memoraa-invitation.my.id)
+  const CATEGORY_ORDER = ['adat', 'minimalis', 'ilustrasi', 'luxury', 'photo-series', 'floral'];
+  const CATEGORY_LABELS = {
+    adat: 'Adat',
+    minimalis: 'Minimalis',
+    ilustrasi: 'Ilustrasi',
+    luxury: 'Luxury',
+    'photo-series': 'Photo Series',
+    floral: 'Floral',
+  };
+
+  function catLabel(cat) {
+    const key = String(cat || '').toLowerCase();
+    if (CATEGORY_LABELS[key]) return CATEGORY_LABELS[key];
+    if (!key) return 'Lainnya';
+    return key.charAt(0).toUpperCase() + key.slice(1);
+  }
+
+  function init() {
+    const form = document.getElementById('order-form');
+    form.addEventListener('submit', onSubmit);
+    form.querySelectorAll('input, textarea').forEach((el) => {
+      el.addEventListener('input', () => {
+        clearFieldError(el.name);
+        updateProgress();
+      });
+    });
+    // tombol "Pakai Lokasi Sekarang" per acara
+    form.addEventListener('click', onGeoClick);
+    document.getElementById('btn-new-order').addEventListener('click', resetForm);
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      U.copyText(document.getElementById('success-code').textContent.trim());
+    });
+    loadDesigns();
+  }
+
+  // ================= GEOLOCATION (titik lokasi via GPS) =================
+  function onGeoClick(e) {
+    const btn = e.target.closest('.btn-geo');
+    if (!btn) return;
+    const input = document.getElementById(btn.dataset.geoFor);
+    if (!input) return;
+
+    if (!navigator.geolocation) {
+      U.toast('Browser ini tidak mendukung GPS. Tempel link share dari Google Maps ya.', 'err');
+      return;
+    }
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = 'Mencari lokasi…';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        input.value = `https://maps.google.com/?q=${lat},${lng}`;
+        btn.disabled = false;
+        btn.innerHTML = original;
+        clearFieldError(input.name);
+        updateProgress();
+        U.toast('Titik lokasi berhasil diambil', 'ok');
+      },
+      (err) => {
+        btn.disabled = false;
+        btn.innerHTML = original;
+        if (err && err.code === 1) {
+          U.toast('Izin lokasi ditolak. Boleh tempel link share Google Maps manual ya.', 'err');
+        } else {
+          U.toast('Gagal mengambil lokasi. Coba lagi atau tempel link share manual.', 'err');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+    );
+  }
+
+  // ================= DESAIN PER KATEGORI =================
+  async function loadDesigns() {
+    const wrap = document.getElementById('design-options');
+    try {
+      const data = await U.api('/api/designs');
+      designs = data.designs || [];
+      if (!designs.length) {
+        wrap.innerHTML = '<p class="loading-note">Belum ada desain tersedia — hubungi admin ya.</p>';
+        return;
+      }
+
+      // kelompokkan berdasarkan kategori
+      const groups = new Map();
+      for (const d of designs) {
+        const cat = String(d.category || '').toLowerCase() || 'lainnya';
+        if (!groups.has(cat)) groups.set(cat, []);
+        groups.get(cat).push(d);
+      }
+      const orderedCats = [
+        ...CATEGORY_ORDER.filter((c) => groups.has(c)),
+        ...[...groups.keys()].filter((c) => !CATEGORY_ORDER.includes(c)),
+      ];
+
+      wrap.innerHTML = orderedCats.map((cat) => {
+        const list = groups.get(cat);
+        return `
+          <div class="design-cat">
+            <div class="design-cat-head">
+              <span class="design-cat-title">${U.esc(catLabel(cat))}</span>
+              <span class="design-cat-count">${list.length} desain</span>
+            </div>
+            <div class="design-grid">
+              ${list.map((d) => `
+                <label class="design-card" data-id="${U.esc(d.id)}">
+                  <input type="radio" name="design_id" value="${U.esc(d.id)}" />
+                  <span class="design-check">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                  </span>
+                  <span class="design-name">${U.esc(d.name)}</span>
+                  <span class="design-price">${U.fmtRp(d.price)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      wrap.querySelectorAll('.design-card').forEach((card) => {
+        card.addEventListener('click', () => selectDesign(card.dataset.id, false));
+      });
+      // prefill dari redirect: /?design=slug  (dipakai tombol "Pesan" di web template)
+      const params = new URLSearchParams(location.search);
+      const want = (params.get('design') || '').toLowerCase();
+      if (want && designs.some((d) => d.id === want)) {
+        selectDesign(want, true);
+      } else {
+        updateProgress();
+      }
+    } catch (err) {
+      wrap.innerHTML = `<p class="loading-note">Gagal memuat desain (${U.esc(err.message)}). Coba refresh.</p>`;
+    }
+  }
+
+  function selectDesign(id, scroll) {
+    selectedDesign = id;
+    document.querySelectorAll('.design-card').forEach((card) => {
+      const on = card.dataset.id === id;
+      card.classList.toggle('selected', on);
+      card.querySelector('input').checked = on;
+    });
+    clearFieldError('design_id');
+    if (scroll) {
+      const el = document.getElementById('design-options');
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    updateProgress();
+  }
+
+  function updateProgress() {
+    const bar = document.querySelector('#form-progress .bar');
+    if (!bar) return;
+    const filled = FIELDS.filter((f) => String(document.getElementById(f)?.value || '').trim()).length
+      + (selectedDesign ? 1 : 0);
+    const total = FIELDS.length + 1;
+    bar.style.width = Math.round((filled / total) * 100) + '%';
+  }
+
+  function setFieldError(name, msg) {
+    const p = document.querySelector(`[data-error-for="${name}"]`);
+    if (p) p.textContent = msg || '';
+    const el = document.getElementById(name);
+    if (el) el.closest('.field')?.classList.toggle('invalid', !!msg);
+  }
+
+  function clearFieldError(name) { setFieldError(name, ''); }
+
+  function clearAllErrors() {
+    document.querySelectorAll('.field-error').forEach((p) => { p.textContent = ''; });
+    document.querySelectorAll('.field.invalid').forEach((f) => f.classList.remove('invalid'));
+  }
+
+  function collectPayload() {
+    const payload = {};
+    FIELDS.forEach((f) => { payload[f] = document.getElementById(f)?.value?.trim() || ''; });
+    payload.design_id = selectedDesign || '';
+    return payload;
+  }
+
+  function validateClient(payload) {
+    const errors = {};
+    if (!payload.groom_nickname) errors.groom_nickname = 'Wajib diisi';
+    if (!payload.groom_name) errors.groom_name = 'Wajib diisi';
+    if (!payload.bride_nickname) errors.bride_nickname = 'Wajib diisi';
+    if (!payload.bride_name) errors.bride_name = 'Wajib diisi';
+    if (!payload.design_id) errors.design_id = 'Pilih salah satu desain undangan dulu ya';
+    if (!payload.akad_date && !payload.resepsi_date && !payload.ngunduh_date) {
+      errors.akad_date = 'Isi minimal salah satu tanggal acara (akad / resepsi / ngunduh mantu)';
+    }
+    if (!payload.customer_name) errors.customer_name = 'Wajib diisi';
+    if (!payload.customer_phone) errors.customer_phone = 'Wajib diisi';
+    return errors;
+  }
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (submitting) return;
+    clearAllErrors();
+    const payload = collectPayload();
+    const clientErrors = validateClient(payload);
+    if (Object.keys(clientErrors).length) {
+      Object.entries(clientErrors).forEach(([k, v]) => setFieldError(k, v));
+      const first = Object.keys(clientErrors)[0];
+      document.getElementById(first)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      U.toast('Lengkapi data yang ditandai merah dulu ya', 'err');
+      return;
+    }
+
+    submitting = true;
+    const btn = document.getElementById('btn-submit');
+    const label = document.getElementById('btn-submit-label');
+    label.textContent = 'Mengirim…';
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (json && json.errors) {
+          Object.entries(json.errors).forEach(([k, v]) => setFieldError(k, v));
+          const first = Object.keys(json.errors)[0];
+          document.getElementById(first)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        U.toast((json && json.error) || 'Gagal mengirim pesanan', 'err');
+        return;
+      }
+      showSuccess(json.order_code);
+    } catch (err) {
+      U.toast('Koneksi bermasalah. Coba lagi ya.', 'err');
+    } finally {
+      submitting = false;
+      btn.disabled = false;
+      label.textContent = 'Kirim Pesanan';
+    }
+  }
+
+  function showSuccess(code) {
+    document.getElementById('order-form').hidden = true;
+    document.querySelector('.hero').hidden = true;
+    const panel = document.getElementById('success-panel');
+    document.getElementById('success-code').textContent = code;
+    const wa = U.waLink(U.config.wa_number,
+      `Halo! Saya baru saja mengisi form pemesanan undangan Memoraa dengan kode ${code}. Mohon dicek ya, terima kasih!`);
+    document.getElementById('btn-wa-confirm').href = wa;
+    panel.hidden = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function resetForm() {
+    document.getElementById('order-form').reset();
+    document.getElementById('order-form').hidden = false;
+    document.querySelector('.hero').hidden = false;
+    document.getElementById('success-panel').hidden = true;
+    selectedDesign = null;
+    document.querySelectorAll('.design-card.selected').forEach((c) => c.classList.remove('selected'));
+    clearAllErrors();
+    updateProgress();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  return { init, resetForm };
+})();

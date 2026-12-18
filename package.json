@@ -1,0 +1,13 @@
+{
+  "name": "undangan-form",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Form pemesanan undangan digital + dashboard admin. Deploy target: Cloudflare Pages + Turso.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

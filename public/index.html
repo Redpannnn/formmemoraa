@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Form Pemesanan Undangan Memoraa</title>
+  <meta name="description" content="Form pemesanan undangan digital Memoraa — pilih desain, isi data acara, langsung dapat kode pesanan." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%239d3c4f'/%3E%3Cpath d='M32 44c-7-5-13-10-13-17a7.5 7.5 0 0 1 13-5 7.5 7.5 0 0 1 13 5c0 7-6 12-13 17z' fill='%23f4e3d3'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- ======================= TOPBAR ======================= -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#/form" id="brand-link">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 21c-5.2-3.8-9-7.4-9-11.6A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9 3.4C21 13.6 17.2 17.2 12 21z"/></svg>
+        </span>
+        <span class="brand-name" id="brand-name">Form Pemesanan Undangan Memoraa</span>
+      </a>
+      <div class="admin-controls" id="admin-controls" hidden>
+        <div class="view-switch" id="view-switch" role="tablist" aria-label="Ganti tampilan">
+          <button type="button" data-view="form" class="active">Formulir</button>
+          <button type="button" data-view="dashboard">Dashboard</button>
+        </div>
+        <button type="button" id="btn-logout" class="btn-ghost" title="Keluar dari mode admin">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================= VIEW: FORM (CLIENT) ======================= -->
+  <main class="view" id="view-form">
+    <section class="hero">
+      <span class="hero-badge">Undangan Digital</span>
+      <h1 class="hero-title" id="hero-title">Form Pemesanan Undangan Memoraa</h1>
+      <p class="hero-text" id="hero-text">
+        Isi data dengan lengkap ya. Undangan digitalmu akan kami siapkan maksimal 1x24 jam setelah data diverifikasi.
+      </p>
+      <button type="button" class="link-track" id="btn-track">
+        Sudah punya kode pesanan? Cek status pesananmu di sini
+      </button>
+    </section>
+
+    <form class="form-card" id="order-form" novalidate autocomplete="off">
+      <div class="form-progress" id="form-progress" aria-hidden="true"></div>
+
+      <!-- 1. Data Mempelai -->
+      <fieldset class="form-section">
+        <legend class="section-title"><span class="section-num">1</span> Data Mempelai</legend>
+        <div class="grid-2">
+          <div class="field">
+            <label for="groom_nickname">Nama panggilan mempelai pria <em>*</em></label>
+            <input id="groom_nickname" name="groom_nickname" type="text" maxlength="60" placeholder="mis. Rizky" required />
+            <p class="field-error" data-error-for="groom_nickname"></p>
+          </div>
+          <div class="field">
+            <label for="bride_nickname">Nama panggilan mempelai wanita <em>*</em></label>
+            <input id="bride_nickname" name="bride_nickname" type="text" maxlength="60" placeholder="mis. Anisa" required />
+            <p class="field-error" data-error-for="bride_nickname"></p>
+          </div>
+          <div class="field">
+            <label for="groom_name">Nama lengkap mempelai pria <em>*</em></label>
+            <input id="groom_name" name="groom_name" type="text" maxlength="120" placeholder="mis. Rizky Pratama Wijaya" required />
+            <p class="field-error" data-error-for="groom_name"></p>
+          </div>
+          <div class="field">
+            <label for="bride_name">Nama lengkap mempelai wanita <em>*</em></label>
+            <input id="bride_name" name="bride_name" type="text" maxlength="120" placeholder="mis. Anisa Putri Ramadhani" required />
+            <p class="field-error" data-error-for="bride_name"></p>
+          </div>
+          <div class="field">
+            <label for="groom_parents">Nama orang tua mempelai pria</label>
+            <input id="groom_parents" name="groom_parents" type="text" maxlength="160" placeholder="mis. Bpk. H. Wijaya &amp; Ibu Hj. Sari" />
+            <p class="field-error" data-error-for="groom_parents"></p>
+          </div>
+          <div class="field">
+            <label for="bride_parents">Nama orang tua mempelai wanita</label>
+            <input id="bride_parents" name="bride_parents" type="text" maxlength="160" placeholder="mis. Bpk. Drs. Ramadhan &amp; Ibu Lestari" />
+            <p class="field-error" data-error-for="bride_parents"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- 2. Pilih Desain -->
+      <fieldset class="form-section">
+        <legend class="section-title"><span class="section-num">2</span> Pilih Desain Undangan</legend>
+        <div class="design-groups" id="design-options" role="radiogroup" aria-label="Pilihan desain undangan">
+          <p class="loading-note">Memuat pilihan desain…</p>
+        </div>
+        <p class="field-error" data-error-for="design_id"></p>
+      </fieldset>
+
+      <!-- 3. Detail Acara -->
+      <fieldset class="form-section">
+        <legend class="section-title"><span class="section-num">3</span> Detail Acara</legend>
+        <p class="section-hint">Isi minimal salah satu acara — akad, resepsi, atau ngunduh mantu. Lokasi tiap acara bisa beda-beda.</p>
+
+        <div class="event-block">
+          <div class="event-head">
+            <span class="event-title">1. Akad Nikah</span>
+            <span class="event-hint">Kosongkan kalau tidak ada akad</span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="akad_date">Tanggal akad</label>
+              <input id="akad_date" name="akad_date" type="date" />
+              <p class="field-error" data-error-for="akad_date"></p>
+            </div>
+            <div class="field">
+              <label for="akad_time">Jam akad</label>
+              <input id="akad_time" name="akad_time" type="time" />
+              <p class="field-error" data-error-for="akad_time"></p>
+            </div>
+            <div class="field span-2">
+              <label for="akad_venue">Nama tempat akad</label>
+              <input id="akad_venue" name="akad_venue" type="text" maxlength="160" placeholder="mis. Masjid Al-Azhar, Jakarta Selatan" />
+              <p class="field-error" data-error-for="akad_venue"></p>
+            </div>
+            <div class="field span-2">
+              <label for="akad_address">Alamat lengkap akad</label>
+              <textarea id="akad_address" name="akad_address" rows="2" maxlength="300" placeholder="Tulis alamat lengkap supaya tamu gampang nyari"></textarea>
+              <p class="field-error" data-error-for="akad_address"></p>
+            </div>
+            <div class="field span-2">
+              <label for="akad_maps">Link Google Maps akad</label>
+              <div class="maps-row">
+                <input id="akad_maps" name="akad_maps" type="text" maxlength="300" placeholder="https://maps.app.goo.gl/…" />
+                <button type="button" class="btn-geo" data-geo-for="akad_maps" title="Ambil lokasi sekarang pakai GPS perangkat ini">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                  Pakai Lokasi Sekarang
+                </button>
+              </div>
+              <p class="field-hint">Tempel link share dari Google Maps, atau klik tombol di samping buat ambil titik lokasi sekarang.</p>
+              <p class="field-error" data-error-for="akad_maps"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="event-block">
+          <div class="event-head">
+            <span class="event-title">2. Resepsi</span>
+            <span class="event-hint">Kosongkan kalau tidak ada resepsi</span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="resepsi_date">Tanggal resepsi</label>
+              <input id="resepsi_date" name="resepsi_date" type="date" />
+              <p class="field-error" data-error-for="resepsi_date"></p>
+            </div>
+            <div class="field">
+              <label for="resepsi_time">Jam resepsi</label>
+              <input id="resepsi_time" name="resepsi_time" type="time" />
+              <p class="field-error" data-error-for="resepsi_time"></p>
+            </div>
+            <div class="field span-2">
+              <label for="resepsi_venue">Nama tempat resepsi</label>
+              <input id="resepsi_venue" name="resepsi_venue" type="text" maxlength="160" placeholder="mis. Balai Kartini, Jakarta Selatan" />
+              <p class="field-error" data-error-for="resepsi_venue"></p>
+            </div>
+            <div class="field span-2">
+              <label for="resepsi_address">Alamat lengkap resepsi</label>
+              <textarea id="resepsi_address" name="resepsi_address" rows="2" maxlength="300" placeholder="Tulis alamat lengkap supaya tamu gampang nyari"></textarea>
+              <p class="field-error" data-error-for="resepsi_address"></p>
+            </div>
+            <div class="field span-2">
+              <label for="resepsi_maps">Link Google Maps resepsi</label>
+              <div class="maps-row">
+                <input id="resepsi_maps" name="resepsi_maps" type="text" maxlength="300" placeholder="https://maps.app.goo.gl/…" />
+                <button type="button" class="btn-geo" data-geo-for="resepsi_maps" title="Ambil lokasi sekarang pakai GPS perangkat ini">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                  Pakai Lokasi Sekarang
+                </button>
+              </div>
+              <p class="field-hint">Tempel link share dari Google Maps, atau klik tombol di samping buat ambil titik lokasi sekarang.</p>
+              <p class="field-error" data-error-for="resepsi_maps"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="event-block">
+          <div class="event-head">
+            <span class="event-title">3. Ngunduh Mantu</span>
+            <span class="event-hint">Kosongkan kalau tidak ada ngunduh mantu</span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ngunduh_date">Tanggal ngunduh mantu</label>
+              <input id="ngunduh_date" name="ngunduh_date" type="date" />
+              <p class="field-error" data-error-for="ngunduh_date"></p>
+            </div>
+            <div class="field">
+              <label for="ngunduh_time">Jam ngunduh mantu</label>
+              <input id="ngunduh_time" name="ngunduh_time" type="time" />
+              <p class="field-error" data-error-for="ngunduh_time"></p>
+            </div>
+            <div class="field span-2">
+              <label for="ngunduh_venue">Nama tempat ngunduh mantu</label>
+              <input id="ngunduh_venue" name="ngunduh_venue" type="text" maxlength="160" placeholder="mis. Kediaman mempelai wanita, Sleman" />
+              <p class="field-error" data-error-for="ngunduh_venue"></p>
+            </div>
+            <div class="field span-2">
+              <label for="ngunduh_address">Alamat lengkap ngunduh mantu</label>
+              <textarea id="ngunduh_address" name="ngunduh_address" rows="2" maxlength="300" placeholder="Tulis alamat lengkap supaya tamu gampang nyari"></textarea>
+              <p class="field-error" data-error-for="ngunduh_address"></p>
+            </div>
+            <div class="field span-2">
+              <label for="ngunduh_maps">Link Google Maps ngunduh mantu</label>
+              <div class="maps-row">
+                <input id="ngunduh_maps" name="ngunduh_maps" type="text" maxlength="300" placeholder="https://maps.app.goo.gl/…" />
+                <button type="button" class="btn-geo" data-geo-for="ngunduh_maps" title="Ambil lokasi sekarang pakai GPS perangkat ini">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                  Pakai Lokasi Sekarang
+                </button>
+              </div>
+              <p class="field-hint">Tempel link share dari Google Maps, atau klik tombol di samping buat ambil titik lokasi sekarang.</p>
+              <p class="field-error" data-error-for="ngunduh_maps"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:14px;">
+          <div class="field">
+            <label for="instagram">Instagram pasangan (opsional)</label>
+            <input id="instagram" name="instagram" type="text" maxlength="80" placeholder="mis. rizkyanisa" />
+            <p class="field-error" data-error-for="instagram"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- 4. Cerita & Ekstra -->
+      <fieldset class="form-section">
+        <legend class="section-title"><span class="section-num">4</span> Cerita &amp; Ekstra</legend>
+        <div class="grid-1">
+          <div class="field">
+            <label for="love_story">Love story (opsional)</label>
+            <textarea id="love_story" name="love_story" rows="4" maxlength="2000" placeholder="Ceritakan singkat gimana kalian ketemu &amp; jadian — bakal tampil di undangan"></textarea>
+            <p class="field-error" data-error-for="love_story"></p>
+          </div>
+          <div class="field">
+            <label for="gift_info">Rekening kado digital (opsional)</label>
+            <textarea id="gift_info" name="gift_info" rows="2" maxlength="300" placeholder="mis. BCA 1234567890 a.n. Rizky Pratama"></textarea>
+            <p class="field-error" data-error-for="gift_info"></p>
+          </div>
+          <div class="field">
+            <label for="music_pref">Preferensi musik (opsional)</label>
+            <input id="music_pref" name="music_pref" type="text" maxlength="160" placeholder="mis. Pop akustik romantis" />
+            <p class="field-error" data-error-for="music_pref"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- 5. Data Pemesan -->
+      <fieldset class="form-section">
+        <legend class="section-title"><span class="section-num">5</span> Data Pemesan</legend>
+        <div class="grid-2">
+          <div class="field">
+            <label for="customer_name">Nama pemesan <em>*</em></label>
+            <input id="customer_name" name="customer_name" type="text" maxlength="120" placeholder="Nama kamu / keluarga" required />
+            <p class="field-error" data-error-for="customer_name"></p>
+          </div>
+          <div class="field">
+            <label for="customer_phone">Nomor WhatsApp <em>*</em></label>
+            <input id="customer_phone" name="customer_phone" type="tel" inputmode="tel" maxlength="20" placeholder="mis. 0812-3456-7890" required />
+            <p class="field-error" data-error-for="customer_phone"></p>
+          </div>
+          <div class="field span-2">
+            <label for="notes">Catatan tambahan (opsional)</label>
+            <textarea id="notes" name="notes" rows="3" maxlength="1000" placeholder="Request khusus: warna favorit, nama ortu yang tampil, dsb."></textarea>
+            <p class="field-error" data-error-for="notes"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="submit-row">
+        <button type="submit" class="btn-primary btn-lg" id="btn-submit">
+          <span id="btn-submit-label">Kirim Pesanan</span>
+        </button>
+        <p class="form-note">
+          Setelah form dikirim, kamu bakal dapat <strong>kode pesanan</strong> (contoh: UND-260119-A7K2)
+          buat cek status. Tim kami juga bakal hubungi kamu via WhatsApp.
+        </p>
+      </div>
+    </form>
+
+    <!-- Success panel -->
+    <section class="form-card success-card" id="success-panel" hidden>
+      <div class="success-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <h2 class="success-title">Pesanan terkirim!</h2>
+      <p class="success-text">Simpan kode pesanan ini buat cek status:</p>
+      <div class="code-box">
+        <span class="order-code" id="success-code">UND-000000-XXXX</span>
+        <button type="button" class="btn-ghost" id="btn-copy-code">Salin</button>
+      </div>
+      <div class="success-actions">
+        <a class="btn-primary" id="btn-wa-confirm" href="#" target="_blank" rel="noopener">Konfirmasi via WhatsApp</a>
+        <button type="button" class="btn-ghost" id="btn-new-order">Isi form lagi</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= VIEW: DASHBOARD (ADMIN) ======================= -->
+  <main class="view view-dashboard" id="view-dashboard" hidden>
+    <div class="dash-head">
+      <div>
+        <h1 class="dash-title">Dashboard Pesanan</h1>
+        <p class="dash-sub" id="dash-updated">Memuat data…</p>
+      </div>
+      <div class="dash-actions">
+        <button type="button" class="btn-ghost" id="btn-settings">Pengaturan</button>
+        <button type="button" class="btn-ghost" id="btn-designs">Kelola Desain</button>
+        <button type="button" class="btn-outline" id="btn-export">Export CSV</button>
+        <button type="button" class="btn-ghost btn-icon" id="btn-refresh" title="Muat ulang data">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Stat cards -->
+    <div class="stat-grid" id="stat-grid">
+      <div class="stat-card"><p class="stat-label">Total Pesanan</p><p class="stat-value" id="stat-total">–</p></div>
+      <div class="stat-card accent-gold"><p class="stat-label">Pesanan Baru</p><p class="stat-value" id="stat-baru">–</p></div>
+      <div class="stat-card accent-blue"><p class="stat-label">Sedang Dibuat</p><p class="stat-value" id="stat-diproses">–</p></div>
+      <div class="stat-card accent-green"><p class="stat-label">Selesai</p><p class="stat-value" id="stat-selesai">–</p></div>
+      <div class="stat-card accent-primary"><p class="stat-label">Estimasi Pendapatan</p><p class="stat-value" id="stat-revenue">–</p></div>
+    </div>
+
+    <!-- Analytics panels -->
+    <div class="panel-grid">
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Desain Terpopuler</h2>
+          <span class="panel-hint">Berdasarkan pesanan aktif</span>
+        </div>
+        <div id="popular-list" class="popular-list"><p class="loading-note">Memuat…</p></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Pesanan 14 Hari Terakhir</h2>
+          <span class="panel-hint" id="status-chips"></span>
+        </div>
+        <div id="daily-chart" class="daily-chart"><p class="loading-note">Memuat…</p></div>
+      </section>
+    </div>
+
+    <!-- Orders -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">Daftar Pesanan</h2>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="search-orders" placeholder="Cari kode / nama / nomor WA…" />
+          </div>
+          <select id="filter-design">
+            <option value="">Semua desain</option>
+          </select>
+        </div>
+      </div>
+      <div class="status-tabs" id="status-tabs">
+        <button type="button" class="status-tab active" data-status="">Semua</button>
+        <button type="button" class="status-tab" data-status="baru">Baru</button>
+        <button type="button" class="status-tab" data-status="diproses">Diproses</button>
+        <button type="button" class="status-tab" data-status="selesai">Selesai</button>
+        <button type="button" class="status-tab" data-status="batal">Batal</button>
+      </div>
+      <div class="table-wrap">
+        <table class="orders-table" id="orders-table">
+          <thead>
+            <tr>
+              <th>Kode</th>
+              <th>Mempelai</th>
+              <th>Desain</th>
+              <th>Tgl Acara</th>
+              <th>Harga</th>
+              <th>Status</th>
+              <th>Waktu Pesan</th>
+            </tr>
+          </thead>
+          <tbody id="orders-body">
+            <tr><td colspan="7" class="loading-note">Memuat…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-empty" id="orders-empty" hidden>Tidak ada pesanan yang cocok dengan filter.</p>
+    </section>
+  </main>
+
+  <!-- ======================= FOOTER ======================= -->
+  <footer class="footer">
+    <p><span id="footer-brand">Form Pemesanan Undangan Memoraa</span></p>
+    <button type="button" class="footer-link" id="btn-admin-login">Masuk Admin</button>
+  </footer>
+
+  <!-- Drawer detail order + modal root dibuat lewat JS -->
+  <div id="drawer-root"></div>
+  <div id="modal-root"></div>
+
+  <script src="js/util.js"></script>
+  <script src="js/form.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
