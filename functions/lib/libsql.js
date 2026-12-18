@@ -41,9 +41,33 @@ function decodeValue(v) {
   }
 }
 
+/**
+ * Ubah URL database libSQL jadi URL HTTP(S) yang bisa di-fetch.
+ *
+ * fetch() di Cloudflare Workers hanya menerima http/https — scheme khusus
+ * seperti libsql:// atau wss:// akan ditolak dengan error
+ * "Fetch API cannot load: libsql://…". Turso menyajikan API Hrana over HTTP
+ * yang sama di host yang sama lewat HTTPS, jadi cukup ganti scheme-nya.
+ */
+export function normalizeHttpUrl(rawUrl) {
+  let u = String(rawUrl).trim();
+  // buang tanda kutip kalau nilai env tidak sengaja di-paste dengan kutip
+  if ((u.startsWith('"') && u.endsWith('"')) || (u.startsWith("'") && u.endsWith("'"))) {
+    u = u.slice(1, -1).trim();
+  }
+  u = u.replace(/\/+$/, '');
+  if (u.startsWith('libsql://')) u = 'https://' + u.slice('libsql://'.length);
+  else if (u.startsWith('wss://')) u = 'https://' + u.slice('wss://'.length);
+  else if (u.startsWith('ws://')) u = 'http://' + u.slice('ws://'.length);
+  if (!/^https?:\/\//.test(u)) {
+    throw new Error('TURSO_DATABASE_URL tidak valid — harus dimulai dengan libsql:// atau https://');
+  }
+  return u;
+}
+
 export function createClient({ url, authToken }) {
   if (!url) throw new Error('TURSO_DATABASE_URL belum diset');
-  const base = String(url).replace(/\/+$/, '');
+  const base = normalizeHttpUrl(url);
   const authHeader = authToken ? { authorization: `Bearer ${authToken}` } : {};
 
   async function pipeline(requests) {
