@@ -99,12 +99,6 @@ window.Dashboard = (function () {
 
     // daily chart 14 hari terakhir (dari stats.daily — hari tanpa order = 0)
     const chart = document.getElementById('daily-chart');
-    const days = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 86400000);
-      days.push(d.toISOString().slice(0, 10)); // key daily dari server pakai tanggal WIB
-    }
-    // server menghitung d = tanggal WIB; sesuaikan offset +7 jam
     const daysWib = [];
     for (let i = 13; i >= 0; i--) {
       const d = new Date(Date.now() + 7 * 3600000 - i * 86400000);
@@ -227,13 +221,24 @@ window.Dashboard = (function () {
     return `<div class="drawer-row"><dt>${U.esc(label)}</dt><dd${cls}>${content}</dd></div>`;
   }
 
+  // gabung jam mulai & waktu selesai: "08:00 – 11:00" atau "08:00 – selesai"
+  function timeRange(start, end) {
+    if (!start && !end) return '';
+    if (start && end) {
+      if (end === start) return start;
+      return `${start} – ${end}`;
+    }
+    return start || end;
+  }
+
   function eventGroup(label, ev) {
-    const hasAny = ev.date || ev.time || ev.venue || ev.address || ev.maps;
+    const hasAny = ev.date || ev.time || ev.timeEnd || ev.venue || ev.address || ev.maps;
     if (!hasAny) return '';
+    const jam = timeRange(ev.time, ev.timeEnd);
     return `
       <div class="event-detail">
         <div class="event-detail-title">${U.esc(label)}</div>
-        ${row('Tanggal', [ev.date ? U.fmtDateWIB(ev.date) : '', ev.time].filter(Boolean).join(' · '))}
+        ${row('Tanggal & jam', [ev.date ? U.fmtDateWIB(ev.date) : '', jam].filter(Boolean).join(' · '))}
         ${row('Tempat', ev.venue)}
         ${row('Alamat', ev.address)}
         ${row('Google Maps', ev.maps, { link: true })}
@@ -241,9 +246,52 @@ window.Dashboard = (function () {
     `;
   }
 
-  // hadiah pernikahan: pesanan baru punya 3 kolom (platform / nomor / nama),
-  // pesanan lama masih tampil sebagai rekening kado teks biasa
+  // ---------- hadiah pernikahan ----------
+  // pesanan baru: gift_items = JSON [{platform, number, name}, ...] (bisa lebih dari satu)
+  // pesanan lama: 3 kolom tunggal (platform/nomor/nama) atau gift_info teks biasa
+  function parseGiftItems(order) {
+    if (!order.gift_items) return null;
+    try {
+      const arr = JSON.parse(order.gift_items);
+      if (!Array.isArray(arr)) return null;
+      const items = arr.filter((g) => g && (g.platform || g.number || g.name));
+      return items.length ? items : null;
+    } catch {
+      return null;
+    }
+  }
+
   function giftRows(order) {
+    const items = parseGiftItems(order);
+    if (items) {
+      if (items.length === 1) {
+        return (
+          row('Hadiah — Platform', items[0].platform) +
+          row('Hadiah — No. Rekening', items[0].number) +
+          row('Hadiah — Nama', items[0].name ? 'a.n. ' + items[0].name : '')
+        );
+      }
+      // lebih dari satu hadiah → tabel kecil Platform | No. Rekening | a.n.
+      return `
+        <div class="drawer-row gift-table-row">
+          <dt>Hadiah (${items.length})</dt>
+          <dd>
+            <table class="gift-mini-table">
+              <thead><tr><th>Platform</th><th>No. Rekening</th><th>a.n.</th></tr></thead>
+              <tbody>
+                ${items.map((g) => `
+                  <tr>
+                    <td>${U.esc(g.platform || '-')}</td>
+                    <td>${U.esc(g.number || '-')}</td>
+                    <td>${U.esc(g.name || '-')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </dd>
+        </div>
+      `;
+    }
     if (order.gift_platform || order.gift_number || order.gift_name) {
       return (
         row('Hadiah — Platform', order.gift_platform) +
@@ -297,17 +345,19 @@ window.Dashboard = (function () {
         ${row('Pria (panggilan)', order.groom_nickname)}
         ${row('Pria (lengkap)', order.groom_name)}
         ${row('Ortu pria', order.groom_parents)}
+        ${row('IG mempelai pria', order.groom_instagram ? '@' + order.groom_instagram : '')}
         ${row('Wanita (panggilan)', order.bride_nickname)}
         ${row('Wanita (lengkap)', order.bride_name)}
         ${row('Ortu wanita', order.bride_parents)}
+        ${row('IG mempelai wanita', order.bride_instagram ? '@' + order.bride_instagram : '')}
+        ${(!order.groom_instagram && !order.bride_instagram && order.instagram) ? row('Instagram (lama)', '@' + order.instagram) : ''}
       </div>
 
       <div class="drawer-group">
         <h4>Detail Acara</h4>
-        ${eventGroup('Akad Nikah', { date: order.akad_date, time: order.akad_time, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps })}
-        ${eventGroup('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps })}
-        ${eventGroup('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps })}
-        ${row('Instagram', order.instagram ? '@' + order.instagram : '')}
+        ${eventGroup('Akad Nikah', { date: order.akad_date, time: order.akad_time, timeEnd: order.akad_time_end, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps })}
+        ${eventGroup('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, timeEnd: order.resepsi_time_end, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps })}
+        ${eventGroup('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, timeEnd: order.ngunduh_time_end, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps })}
       </div>
 
       <div class="drawer-group">
@@ -349,20 +399,27 @@ window.Dashboard = (function () {
     });
     body.querySelector('[data-copy-code]').addEventListener('click', () => U.copyText(order.order_code));
     body.querySelector('[data-copy-data]').addEventListener('click', () => {
-      const evLine = (label, ev) => (ev.date || ev.time || ev.venue || ev.address || ev.maps)
-        ? `${label}: ${ev.date || '-'} ${ev.time || ''} — ${ev.venue || '-'} (${ev.address || '-'}) Maps: ${ev.maps || '-'}`.replace(/\s+/g, ' ')
+      const evLine = (label, ev) => (ev.date || ev.time || ev.timeEnd || ev.venue || ev.address || ev.maps)
+        ? `${label}: ${ev.date || '-'} ${timeRange(ev.time, ev.timeEnd) || ''} — ${ev.venue || '-'} (${ev.address || '-'}) Maps: ${ev.maps || '-'}`.replace(/\s+/g, ' ')
         : `${label}: -`;
+      const giftItems = parseGiftItems(order);
+      const giftText = giftItems && giftItems.length
+        ? giftItems
+            .map((g, i) => `${i + 1}. ${[g.platform, g.number, g.name ? 'a.n. ' + g.name : ''].filter(Boolean).join(' · ') || '-'}`)
+            .join('\n')
+        : (order.gift_info || '-');
       const lines = [
         `Kode: ${order.order_code}`,
         `Desain: ${order.design_name} (${U.fmtRp(order.price)})`,
         `Mempelai: ${order.groom_nickname} (${order.groom_name}) & ${order.bride_nickname} (${order.bride_name})`,
         `Ortu: ${order.groom_parents || '-'} / ${order.bride_parents || '-'}`,
-        evLine('Akad', { date: order.akad_date, time: order.akad_time, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps }),
-        evLine('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps }),
-        evLine('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps }),
-        `IG: ${order.instagram ? '@' + order.instagram : '-'}`,
+        `IG pria: ${order.groom_instagram ? '@' + order.groom_instagram : '-'}`,
+        `IG wanita: ${order.bride_instagram ? '@' + order.bride_instagram : '-'}`,
+        evLine('Akad', { date: order.akad_date, time: order.akad_time, timeEnd: order.akad_time_end, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps }),
+        evLine('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, timeEnd: order.resepsi_time_end, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps }),
+        evLine('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, timeEnd: order.ngunduh_time_end, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps }),
         `Story: ${order.love_story || '-'}`,
-        `Kado: ${order.gift_info || '-'}`,
+        `Hadiah:\n${giftText}`,
         `Musik: ${order.music_pref || '-'}`,
         `Pemesan: ${order.customer_name} (${order.customer_phone})`,
         `Catatan: ${order.notes || '-'}`,
@@ -578,11 +635,13 @@ window.Dashboard = (function () {
     if (!orders.length) { U.toast('Belum ada data buat diexport', 'err'); return; }
     const cols = [
       'order_code', 'status', 'design_name', 'price',
-      'groom_nickname', 'groom_name', 'bride_nickname', 'bride_name', 'groom_parents', 'bride_parents',
-      'akad_date', 'akad_time', 'akad_venue', 'akad_address', 'akad_maps',
-      'resepsi_date', 'resepsi_time', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
-      'ngunduh_date', 'ngunduh_time', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
-      'instagram', 'love_story', 'gift_platform', 'gift_number', 'gift_name', 'gift_info', 'music_pref',
+      'groom_nickname', 'groom_name', 'groom_instagram',
+      'bride_nickname', 'bride_name', 'bride_instagram',
+      'groom_parents', 'bride_parents',
+      'akad_date', 'akad_time', 'akad_time_end', 'akad_venue', 'akad_address', 'akad_maps',
+      'resepsi_date', 'resepsi_time', 'resepsi_time_end', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
+      'ngunduh_date', 'ngunduh_time', 'ngunduh_time_end', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
+      'instagram', 'love_story', 'gift_platform', 'gift_number', 'gift_name', 'gift_items', 'gift_info', 'music_pref',
       'customer_name', 'customer_phone', 'notes', 'admin_notes',
       'created_at', 'updated_at',
     ];
