@@ -52,7 +52,10 @@ CREATE TABLE IF NOT EXISTS orders (
   -- ekstra
   instagram       TEXT NOT NULL DEFAULT '',
   love_story      TEXT NOT NULL DEFAULT '',
-  gift_info       TEXT NOT NULL DEFAULT '',
+  gift_info       TEXT NOT NULL DEFAULT '',    -- ringkasan hadiah (kompatibel data lama)
+  gift_platform   TEXT NOT NULL DEFAULT '',    -- hadiah pernikahan: platform (BRI, BCA, dll)
+  gift_number     TEXT NOT NULL DEFAULT '',    -- hadiah pernikahan: nomor rekening
+  gift_name       TEXT NOT NULL DEFAULT '',    -- hadiah pernikahan: nama (a.n.)
   music_pref      TEXT NOT NULL DEFAULT '',
   -- data pemesan
   customer_name   TEXT NOT NULL DEFAULT '',
