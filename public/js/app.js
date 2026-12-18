@@ -7,8 +7,8 @@
 
   // ==================== BOOT ====================
   async function boot() {
-    // buka halaman ini via /admin → langsung minta login admin
-    if (/\/admin\/?$/.test(location.pathname) && !location.hash) {
+    // buka halaman ini via /admin (atau /form/admin) → langsung alur admin
+    if (/\/admin\/?$/i.test(location.pathname) && !location.hash) {
       location.hash = '#/admin';
     }
 
@@ -30,10 +30,11 @@
       setAdmin(!!me.admin);
     } catch { setAdmin(false); }
 
-    FormView.init();
-    Dashboard.init();
+    // init view dibungkus try/catch supaya routing tetap jalan walau satu view error
+    try { FormView.init(); } catch (err) { console.error('[FormView.init]', err); }
+    try { Dashboard.init(); } catch (err) { console.error('[Dashboard.init]', err); }
 
-    // routing hash sederhana: #/form, #/dashboard
+    // routing hash sederhana: #/form, #/dashboard, #/admin
     window.addEventListener('hashchange', route);
     route();
   }
@@ -50,12 +51,22 @@
 
   // ==================== ROUTING / VIEW ====================
   function route() {
+    const onAdminPath = /\/admin\/?$/i.test(location.pathname); // cocok untuk /admin & /form/admin
     const hash = location.hash.replace(/^#\/?/, '').split('?')[0];
+    const adminEntry = hash === 'admin' || (onAdminPath && hash !== 'dashboard' && hash !== 'form');
+
     if (hash === 'dashboard') {
       if (isAdmin) showView('dashboard');
       else showLoginModal('Login dulu buat buka dashboard.');
-    } else if (hash === 'admin') {
-      showLoginModal('Masuk sebagai admin');
+    } else if (adminEntry) {
+      // /admin (atau /form/admin): kalau sudah login → langsung masuk dashboard,
+      // kalau belum → muncul form login, setelah login langsung dashboard.
+      if (isAdmin) {
+        location.hash = '#/dashboard';
+        showView('dashboard');
+      } else {
+        showLoginModal('Masuk sebagai admin');
+      }
     } else {
       showView('form');
     }
@@ -68,6 +79,9 @@
     document.querySelectorAll('#view-switch button').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === view);
     });
+    // sinkronkan hash biar URL sesuai tampilan (Formulir ⇄ Dashboard)
+    const want = view === 'dashboard' ? '#/dashboard' : '#/form';
+    if (location.hash !== want) location.hash = want;
     if (view === 'dashboard') Dashboard.ensureLoaded();
     window.scrollTo({ top: 0 });
   }
@@ -77,9 +91,6 @@
     isAdmin = on;
     document.getElementById('admin-controls').hidden = !on;
     if (!on && currentView === 'dashboard') showView('form');
-    if (!location.hash.startsWith('#/dashboard') && currentView === 'form') {
-      // biarkan
-    }
   }
 
   function showLoginModal(message) {
