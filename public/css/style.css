@@ -317,7 +317,72 @@ body {
 }
 .design-card.selected .design-check { background: var(--primary); border-color: var(--primary); color: #fff; }
 
+/* navbar kategori desain — client pilih kategori dulu, baru desainnya muncul */
+.cat-tabs {
+  display: flex;
+  flex-wrap: wrap;          /* pill nggak dipaksa satu baris → fieldset nggak overflow */
+  gap: 8px;
+  padding: 2px 0 10px;
+}
+.cat-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: #fdfbf8;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.cat-tab:hover { border-color: rgba(157, 60, 79, 0.45); color: var(--primary); }
+.cat-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(157, 60, 79, 0.12);
+}
+.cat-n {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--ink-soft);
+}
+.cat-tab.active .cat-n { background: rgba(255, 255, 255, 0.28); color: #fff; }
+.cat-hint {
+  margin: 4px 2px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: var(--primary-soft);
+  border: 1px dashed rgba(157, 60, 79, 0.35);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.design-selected-note {
+  margin: 10px 2px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ok);
+}
+.design-selected-note strong { color: var(--ok); }
+
+/* hadiah pernikahan: platform | nomor rekening | nama */
+.gift-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr 1.2fr;
+  gap: 10px;
+}
+.gift-grid input { width: 100%; }
+
 /* blok acara (akad / resepsi / ngunduh mantu) */
+.form-section { min-width: 0; }  /* fieldset default min-width:min-content → bikin overflow di phone */
 .event-block {
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -668,7 +733,16 @@ body {
   .form-card { padding: 18px 14px; }
   .grid-2 { grid-template-columns: 1fr; }
   .grid-2 .span-2 { grid-column: span 1; }
-  .design-grid { grid-template-columns: 1fr; }
+  /* phone: desain muncul 3 per baris biar tiap baris nggak terlalu penuh */
+  .design-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .design-card { padding: 10px 8px 9px; border-radius: 12px; gap: 2px; }
+  .design-name { font-size: 11.5px; padding-right: 14px; line-height: 1.3; }
+  .design-price { font-size: 11.5px; }
+  .design-check { top: 6px; right: 6px; width: 15px; height: 15px; }
+  .design-check svg { width: 9px; height: 9px; }
+  .cat-tab { padding: 7px 12px; font-size: 12px; }
+  .gift-grid { grid-template-columns: 1fr 1fr; }
+  .gift-grid .gift-name { grid-column: span 2; }
   .brand-name { font-size: 13.5px; max-width: 46vw; }
   .view-switch button { padding: 7px 12px; font-size: 12px; }
   .stat-grid { grid-template-columns: 1fr 1fr; }
