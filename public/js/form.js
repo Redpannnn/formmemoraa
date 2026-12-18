@@ -5,6 +5,8 @@ window.FormView = (function () {
   let designs = [];
   let selectedDesign = null;
   let submitting = false;
+  let catGroups = [];   // [{ cat, list: [desain] }] — urut sesuai kategori Memoraa
+  let activeCat = '';   // kategori yang lagi dibuka di navbar (kosong = belum dipilih)
 
   const FIELDS = [
     'groom_nickname', 'groom_name', 'bride_nickname', 'bride_name', 'groom_parents', 'bride_parents',
@@ -12,7 +14,7 @@ window.FormView = (function () {
     'resepsi_date', 'resepsi_time', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
     'ngunduh_date', 'ngunduh_time', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
     'instagram',
-    'love_story', 'gift_info', 'music_pref',
+    'love_story', 'gift_platform', 'gift_number', 'gift_name', 'music_pref',
     'customer_name', 'customer_phone', 'notes',
   ];
 
@@ -90,7 +92,9 @@ window.FormView = (function () {
     );
   }
 
-  // ================= DESAIN PER KATEGORI =================
+  // ================= DESAIN: NAVBAR KATEGORI =================
+  // Kategori tidak ditampilkan semuanya sekaligus — client pilih kategori dulu
+  // di navbar, baru semua desain kategori itu muncul.
   async function loadDesigns() {
     const wrap = document.getElementById('design-options');
     try {
@@ -112,45 +116,92 @@ window.FormView = (function () {
         ...CATEGORY_ORDER.filter((c) => groups.has(c)),
         ...[...groups.keys()].filter((c) => !CATEGORY_ORDER.includes(c)),
       ];
+      catGroups = orderedCats.map((cat) => ({ cat, list: groups.get(cat) }));
 
-      wrap.innerHTML = orderedCats.map((cat) => {
-        const list = groups.get(cat);
-        return `
-          <div class="design-cat">
-            <div class="design-cat-head">
-              <span class="design-cat-title">${U.esc(catLabel(cat))}</span>
-              <span class="design-cat-count">${list.length} desain</span>
-            </div>
-            <div class="design-grid">
-              ${list.map((d) => `
-                <label class="design-card" data-id="${U.esc(d.id)}">
-                  <input type="radio" name="design_id" value="${U.esc(d.id)}" />
-                  <span class="design-check">
-                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-                  </span>
-                  <span class="design-name">${U.esc(d.name)}</span>
-                  <span class="design-price">${U.fmtRp(d.price)}</span>
-                </label>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }).join('');
+      wrap.innerHTML = `
+        <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="Pilih kategori desain">
+          ${catGroups.map((g) => `
+            <button type="button" class="cat-tab" data-cat="${U.esc(g.cat)}" role="tab" aria-selected="false">
+              ${U.esc(catLabel(g.cat))}<span class="cat-n">${g.list.length}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="design-panel" id="design-panel">
+          <p class="cat-hint">Pilih kategori desain di atas dulu ya — nanti semua desain dalam kategori itu muncul di sini.</p>
+        </div>
+        <p class="design-selected-note" id="design-selected-note" hidden></p>
+      `;
 
-      wrap.querySelectorAll('.design-card').forEach((card) => {
-        card.addEventListener('click', () => selectDesign(card.dataset.id, false));
+      document.getElementById('cat-tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('.cat-tab');
+        if (!btn) return;
+        showCategory(btn.dataset.cat);
       });
+
       // prefill dari redirect: /?design=slug  (dipakai tombol "Pesan" di web template)
       const params = new URLSearchParams(location.search);
       const want = (params.get('design') || '').toLowerCase();
-      if (want && designs.some((d) => d.id === want)) {
-        selectDesign(want, true);
+      const pre = designs.find((d) => d.id === want);
+      if (pre) {
+        showCategory(String(pre.category || '').toLowerCase() || 'lainnya');
+        selectDesign(pre.id, true);
       } else {
         updateProgress();
       }
     } catch (err) {
       wrap.innerHTML = `<p class="loading-note">Gagal memuat desain (${U.esc(err.message)}). Coba refresh.</p>`;
     }
+  }
+
+  function showCategory(cat) {
+    const group = catGroups.find((g) => g.cat === cat);
+    const panel = document.getElementById('design-panel');
+    if (!group || !panel) return;
+    activeCat = cat;
+
+    document.querySelectorAll('.cat-tab').forEach((b) => {
+      const on = b.dataset.cat === cat;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    panel.innerHTML = `
+      <div class="design-grid">
+        ${group.list.map((d) => `
+          <label class="design-card" data-id="${U.esc(d.id)}">
+            <input type="radio" name="design_id" value="${U.esc(d.id)}" />
+            <span class="design-check">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </span>
+            <span class="design-name">${U.esc(d.name)}</span>
+            <span class="design-price">${U.fmtRp(d.price)}</span>
+          </label>
+        `).join('')}
+      </div>
+    `;
+    panel.querySelectorAll('.design-card').forEach((card) => {
+      card.addEventListener('click', () => selectDesign(card.dataset.id, false));
+    });
+
+    // tetap tandai desain yang sudah dipilih sebelumnya (kalau kategorinya kebuka lagi)
+    if (selectedDesign) {
+      const card = panel.querySelector(`.design-card[data-id="${U.esc(selectedDesign)}"]`);
+      if (card) {
+        card.classList.add('selected');
+        card.querySelector('input').checked = true;
+      }
+    }
+    updateSelectedNote();
+  }
+
+  function updateSelectedNote() {
+    const note = document.getElementById('design-selected-note');
+    if (!note) return;
+    const d = designs.find((x) => x.id === selectedDesign);
+    if (!d) { note.hidden = true; note.innerHTML = ''; return; }
+    const cat = String(d.category || '').toLowerCase() || 'lainnya';
+    note.hidden = false;
+    note.innerHTML = `Desain terpilih: <strong>${U.esc(d.name)}</strong> · ${U.esc(catLabel(cat))} · ${U.fmtRp(d.price)}`;
   }
 
   function selectDesign(id, scroll) {
@@ -165,6 +216,7 @@ window.FormView = (function () {
       const el = document.getElementById('design-options');
       if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
+    updateSelectedNote();
     updateProgress();
   }
 
@@ -276,7 +328,15 @@ window.FormView = (function () {
     document.querySelector('.hero').hidden = false;
     document.getElementById('success-panel').hidden = true;
     selectedDesign = null;
+    activeCat = '';
     document.querySelectorAll('.design-card.selected').forEach((c) => c.classList.remove('selected'));
+    document.querySelectorAll('.cat-tab.active').forEach((b) => {
+      b.classList.remove('active');
+      b.setAttribute('aria-selected', 'false');
+    });
+    const panel = document.getElementById('design-panel');
+    if (panel) panel.innerHTML = '<p class="cat-hint">Pilih kategori desain di atas dulu ya — nanti semua desain dalam kategori itu muncul di sini.</p>';
+    updateSelectedNote();
     clearAllErrors();
     updateProgress();
     window.scrollTo({ top: 0, behavior: 'smooth' });
