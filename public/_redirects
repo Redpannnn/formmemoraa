@@ -1,6 +1,12 @@
-# Cloudflare Pages redirects
-# /admin dan /dashboard membuka aplikasi (login admin / dashboard admin)
-/admin        /index.html   200
-/admin/       /index.html   200
-/dashboard    /index.html   200
-/dashboard/   /index.html   200
+$(if http-status == 302)Hotspot redirect$(endif)
+$(if http-header == "Location")$(link-redirect)$(endif)
+<html>
+<head>
+<title>...</title>
+<meta http-equiv="refresh" content="0; url=$(link-redirect)">
+<meta http-equiv="pragma" content="no-cache">
+<meta http-equiv="expires" content="-1">
+</head>
+<body>
+</body>
+</html>
