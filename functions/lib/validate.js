@@ -27,12 +27,23 @@ const TIME_RE = /^\d{2}:\d{2}$/;
 // link maps: https://..., atau tanpa protokol (maps.app.goo.gl/xxx, maps.google.com/?q=...)
 const MAPS_RE = /^(https?:\/\/|[\w.-]+\.[a-z]{2,})/i;
 
+// Hadiah pernikahan: maksimal 10 baris, tiap baris { platform, number, name }
+const MAX_GIFTS = 10;
+
 /**
  * Validasi payload POST /api/orders.
  * Mengembalikan { ok: true, data } atau { ok: false, errors: {field: pesan} }.
  *
  * Tiga acara: akad, resepsi, ngunduh mantu — masing-masing punya
- * tanggal, jam, nama tempat, alamat lengkap, dan link Google Maps.
+ * tanggal, jam mulai, WAKTU SELESAI (jam atau "selesai"), nama tempat,
+ * alamat lengkap, dan link Google Maps.
+ *
+ * Revisi Memoraa:
+ * - Instagram per mempelai: groom_instagram & bride_instagram
+ *   (kolom lama `instagram` tetap diterima untuk kompatibilitas)
+ * - Waktu selesai tiap acara: kosong / "HH:MM" / "selesai"
+ * - Hadiah pernikahan bisa lebih dari satu: gift_items = [{platform, number, name}]
+ *   (client lama yang masih kirim gift_platform/gift_number/gift_name tetap diterima)
  */
 export function validateOrder(body, design) {
   const errors = {};
@@ -67,6 +78,16 @@ export function validateOrder(body, design) {
     data[`${ev}_date`] = date;
     data[`${ev}_time`] = time;
 
+    // waktu selesai: kosong / "HH:MM" / "selesai"
+    const timeEndRaw = cleanStr(body[`${ev}_time_end`], 10).toLowerCase();
+    let timeEnd = '';
+    if (timeEndRaw) {
+      if (timeEndRaw === 'selesai') timeEnd = 'selesai';
+      else if (TIME_RE.test(timeEndRaw)) timeEnd = timeEndRaw;
+      else errors[`${ev}_time_end`] = `Waktu selesai ${LABELS[ev]} tidak valid (isi jam atau "selesai")`;
+    }
+    data[`${ev}_time_end`] = timeEnd;
+
     const venue = cleanStr(body[`${ev}_venue`], 160);
     const address = cleanStr(body[`${ev}_address`], 300, { multiline: true });
     const maps = cleanStr(body[`${ev}_maps`], 300);
@@ -81,22 +102,25 @@ export function validateOrder(body, design) {
     errors.akad_date = 'Isi minimal salah satu tanggal acara (akad / resepsi / ngunduh mantu)';
   }
 
+  // Instagram per mempelai (baru); kolom tunggal lama tetap diisi kalau client lama masih kirim
+  data.groom_instagram = cleanStr(body.groom_instagram, 80).replace(/^@+/, '');
+  data.bride_instagram = cleanStr(body.bride_instagram, 80).replace(/^@+/, '');
   data.instagram = cleanStr(body.instagram, 80).replace(/^@+/, '');
 
   data.love_story = cleanStr(body.love_story, 2000, { multiline: true });
 
-  // hadiah pernikahan: platform (BRI, BCA, dll) + nomor rekening + nama (a.n.)
-  data.gift_platform = cleanStr(body.gift_platform, 40);
-  data.gift_number = cleanStr(body.gift_number, 30);
-  data.gift_name = cleanStr(body.gift_name, 120);
-  // gift_info tetap diisi (format ringkas) supaya CSV/export & data lama tetap kompatibel
-  const giftParts = [
-    data.gift_platform,
-    data.gift_number,
-    data.gift_name ? `a.n. ${data.gift_name}` : '',
-  ].filter(Boolean);
-  data.gift_info = giftParts.length
-    ? giftParts.join(' · ')
+  // hadiah pernikahan: bisa lebih dari satu baris
+  const gifts = parseGiftItems(body);
+  data.gift_items = gifts.length ? JSON.stringify(gifts) : '';
+  // baris pertama tetap dicopy ke 3 kolom lama supaya CSV/data lama tetap kompatibel
+  data.gift_platform = gifts[0] ? gifts[0].platform : '';
+  data.gift_number = gifts[0] ? gifts[0].number : '';
+  data.gift_name = gifts[0] ? gifts[0].name : '';
+  // gift_info: ringkasan semua item (satu baris per hadiah) — dipakai export CSV & fallback
+  data.gift_info = gifts.length
+    ? gifts
+        .map((g) => [g.platform, g.number, g.name ? `a.n. ${g.name}` : ''].filter(Boolean).join(' · '))
+        .join('\n')
     : cleanStr(body.gift_info, 300, { multiline: true });
 
   data.music_pref = cleanStr(body.music_pref, 160);
@@ -114,4 +138,41 @@ export function validateOrder(body, design) {
   data.notes = cleanStr(body.notes, 1000, { multiline: true });
 
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, data };
+}
+
+/**
+ * Ambil daftar hadiah dari payload:
+ * 1) client baru  → body.gift_items = [{platform, number, name}, ...] (array / string JSON)
+ * 2) client lama  → body.gift_platform + body.gift_number + body.gift_name (satu hadiah)
+ * Kalau dua-duanya tidak ada → array kosong (gift_info teks lama tetap diterima lewat jalur lain).
+ */
+function parseGiftItems(body) {
+  let arr = null;
+  if (Array.isArray(body.gift_items)) {
+    arr = body.gift_items;
+  } else if (typeof body.gift_items === 'string' && body.gift_items.trim()) {
+    try {
+      const parsed = JSON.parse(body.gift_items);
+      if (Array.isArray(parsed)) arr = parsed;
+    } catch {
+      /* bukan JSON valid → abaikan, pakai jalur lama */
+    }
+  }
+  if (arr) {
+    return arr
+      .slice(0, MAX_GIFTS)
+      .map((g) => ({
+        platform: cleanStr(g && g.platform, 40),
+        number: cleanStr(g && g.number, 30),
+        name: cleanStr(g && g.name, 120),
+      }))
+      .filter((g) => g.platform || g.number || g.name);
+  }
+
+  // jalur client lama: 3 field tunggal
+  const platform = cleanStr(body.gift_platform, 40);
+  const number = cleanStr(body.gift_number, 30);
+  const name = cleanStr(body.gift_name, 120);
+  if (platform || number || name) return [{ platform, number, name }];
+  return [];
 }
