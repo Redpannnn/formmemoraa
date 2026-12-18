@@ -31,31 +31,38 @@ CREATE TABLE IF NOT EXISTS orders (
   bride_name      TEXT NOT NULL DEFAULT '',
   groom_parents   TEXT NOT NULL DEFAULT '',
   bride_parents   TEXT NOT NULL DEFAULT '',
+  -- instagram per mempelai (revisi Memoraa; kolom `instagram` di bawah = data lama)
+  groom_instagram TEXT NOT NULL DEFAULT '',
+  bride_instagram TEXT NOT NULL DEFAULT '',
   -- acara 1: akad nikah
   akad_date       TEXT NOT NULL DEFAULT '',
   akad_time       TEXT NOT NULL DEFAULT '',
+  akad_time_end   TEXT NOT NULL DEFAULT '',    -- waktu selesai: 'HH:MM' atau 'selesai'
   akad_venue      TEXT NOT NULL DEFAULT '',    -- nama tempat acara
   akad_address    TEXT NOT NULL DEFAULT '',    -- alamat lengkap acara
   akad_maps       TEXT NOT NULL DEFAULT '',    -- link Google Maps (share/koordinat)
   -- acara 2: resepsi
   resepsi_date    TEXT NOT NULL DEFAULT '',
   resepsi_time    TEXT NOT NULL DEFAULT '',
+  resepsi_time_end TEXT NOT NULL DEFAULT '',   -- waktu selesai: 'HH:MM' atau 'selesai'
   resepsi_venue   TEXT NOT NULL DEFAULT '',
   resepsi_address TEXT NOT NULL DEFAULT '',
   resepsi_maps    TEXT NOT NULL DEFAULT '',
   -- acara 3: ngunduh mantu
   ngunduh_date    TEXT NOT NULL DEFAULT '',
   ngunduh_time    TEXT NOT NULL DEFAULT '',
+  ngunduh_time_end TEXT NOT NULL DEFAULT '',   -- waktu selesai: 'HH:MM' atau 'selesai'
   ngunduh_venue   TEXT NOT NULL DEFAULT '',
   ngunduh_address TEXT NOT NULL DEFAULT '',
   ngunduh_maps    TEXT NOT NULL DEFAULT '',
   -- ekstra
-  instagram       TEXT NOT NULL DEFAULT '',
+  instagram       TEXT NOT NULL DEFAULT '',    -- (lama) IG pasangan sekali — sekarang per mempelai
   love_story      TEXT NOT NULL DEFAULT '',
-  gift_info       TEXT NOT NULL DEFAULT '',    -- ringkasan hadiah (kompatibel data lama)
-  gift_platform   TEXT NOT NULL DEFAULT '',    -- hadiah pernikahan: platform (BRI, BCA, dll)
-  gift_number     TEXT NOT NULL DEFAULT '',    -- hadiah pernikahan: nomor rekening
-  gift_name       TEXT NOT NULL DEFAULT '',    -- hadiah pernikahan: nama (a.n.)
+  gift_info       TEXT NOT NULL DEFAULT '',    -- ringkasan hadiah (kompatibel data lama & CSV)
+  gift_items      TEXT NOT NULL DEFAULT '',    -- daftar hadiah JSON [{platform,number,name}] (bisa >1)
+  gift_platform   TEXT NOT NULL DEFAULT '',    -- hadiah ke-1: platform (BRI, BCA, dll)
+  gift_number     TEXT NOT NULL DEFAULT '',    -- hadiah ke-1: nomor rekening
+  gift_name       TEXT NOT NULL DEFAULT '',    -- hadiah ke-1: nama (a.n.)
   music_pref      TEXT NOT NULL DEFAULT '',
   -- data pemesan
   customer_name   TEXT NOT NULL DEFAULT '',
