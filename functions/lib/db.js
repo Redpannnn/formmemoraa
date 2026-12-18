@@ -61,27 +61,34 @@ CREATE TABLE IF NOT EXISTS orders (
   bride_name      TEXT NOT NULL DEFAULT '',
   groom_parents   TEXT NOT NULL DEFAULT '',
   bride_parents   TEXT NOT NULL DEFAULT '',
+  -- instagram per mempelai (revisi Memoraa)
+  groom_instagram TEXT NOT NULL DEFAULT '',
+  bride_instagram TEXT NOT NULL DEFAULT '',
   -- acara 1: akad
   akad_date       TEXT NOT NULL DEFAULT '',
   akad_time       TEXT NOT NULL DEFAULT '',
+  akad_time_end   TEXT NOT NULL DEFAULT '',
   akad_venue      TEXT NOT NULL DEFAULT '',
   akad_address    TEXT NOT NULL DEFAULT '',
   akad_maps       TEXT NOT NULL DEFAULT '',
   -- acara 2: resepsi
   resepsi_date    TEXT NOT NULL DEFAULT '',
   resepsi_time    TEXT NOT NULL DEFAULT '',
+  resepsi_time_end TEXT NOT NULL DEFAULT '',
   resepsi_venue   TEXT NOT NULL DEFAULT '',
   resepsi_address TEXT NOT NULL DEFAULT '',
   resepsi_maps    TEXT NOT NULL DEFAULT '',
   -- acara 3: ngunduh mantu
   ngunduh_date    TEXT NOT NULL DEFAULT '',
   ngunduh_time    TEXT NOT NULL DEFAULT '',
+  ngunduh_time_end TEXT NOT NULL DEFAULT '',
   ngunduh_venue   TEXT NOT NULL DEFAULT '',
   ngunduh_address TEXT NOT NULL DEFAULT '',
   ngunduh_maps    TEXT NOT NULL DEFAULT '',
   instagram       TEXT NOT NULL DEFAULT '',
   love_story      TEXT NOT NULL DEFAULT '',
   gift_info       TEXT NOT NULL DEFAULT '',
+  gift_items      TEXT NOT NULL DEFAULT '',
   gift_platform   TEXT NOT NULL DEFAULT '',
   gift_number     TEXT NOT NULL DEFAULT '',
   gift_name       TEXT NOT NULL DEFAULT '',
@@ -113,6 +120,8 @@ async function tableColumns(db, table) {
  * Migrasi ringan untuk DB lama (sebelum revisi Memoraa):
  * - designs: tambah kolom category
  * - orders: kolom acara per-event (venue/address/maps utk akad, resepsi, ngunduh mantu)
+ * - orders revisi Memoraa: instagram per mempelai, waktu selesai tiap acara,
+ *   dan gift_items (JSON daftar hadiah, bisa lebih dari satu)
  * - pindahkan nilai venue/venue_address/maps_link lama ke blok akad, lalu buang kolom lama + email
  * Semua langkah aman dijalankan berulang (idempoten).
  */
@@ -145,6 +154,13 @@ async function migrateExisting(db) {
       ['gift_platform', "TEXT NOT NULL DEFAULT ''"],
       ['gift_number', "TEXT NOT NULL DEFAULT ''"],
       ['gift_name', "TEXT NOT NULL DEFAULT ''"],
+      // revisi Memoraa: instagram per mempelai + waktu selesai acara + daftar hadiah (JSON)
+      ['groom_instagram', "TEXT NOT NULL DEFAULT ''"],
+      ['bride_instagram', "TEXT NOT NULL DEFAULT ''"],
+      ['akad_time_end', "TEXT NOT NULL DEFAULT ''"],
+      ['resepsi_time_end', "TEXT NOT NULL DEFAULT ''"],
+      ['ngunduh_time_end', "TEXT NOT NULL DEFAULT ''"],
+      ['gift_items', "TEXT NOT NULL DEFAULT ''"],
     ];
     for (const [col, def] of additions) {
       if (!oCols.includes(col)) {
@@ -321,10 +337,11 @@ export async function deleteDesign(env, id) {
 const ORDER_COLUMNS = `
   id, order_code, design_id, design_name, price,
   groom_nickname, groom_name, bride_nickname, bride_name, groom_parents, bride_parents,
-  akad_date, akad_time, akad_venue, akad_address, akad_maps,
-  resepsi_date, resepsi_time, resepsi_venue, resepsi_address, resepsi_maps,
-  ngunduh_date, ngunduh_time, ngunduh_venue, ngunduh_address, ngunduh_maps,
-  instagram, love_story, gift_info, gift_platform, gift_number, gift_name, music_pref,
+  groom_instagram, bride_instagram,
+  akad_date, akad_time, akad_time_end, akad_venue, akad_address, akad_maps,
+  resepsi_date, resepsi_time, resepsi_time_end, resepsi_venue, resepsi_address, resepsi_maps,
+  ngunduh_date, ngunduh_time, ngunduh_time_end, ngunduh_venue, ngunduh_address, ngunduh_maps,
+  instagram, love_story, gift_info, gift_items, gift_platform, gift_number, gift_name, music_pref,
   customer_name, customer_phone, notes, admin_notes, status,
   created_at, updated_at
 `;
@@ -386,20 +403,28 @@ export async function createOrder(env, data) {
         `INSERT INTO orders (
           order_code, design_id, design_name, price,
           groom_nickname, groom_name, bride_nickname, bride_name, groom_parents, bride_parents,
-          akad_date, akad_time, akad_venue, akad_address, akad_maps,
-          resepsi_date, resepsi_time, resepsi_venue, resepsi_address, resepsi_maps,
-          ngunduh_date, ngunduh_time, ngunduh_venue, ngunduh_address, ngunduh_maps,
-          instagram, love_story, gift_info, gift_platform, gift_number, gift_name, music_pref,
+          groom_instagram, bride_instagram,
+          akad_date, akad_time, akad_time_end, akad_venue, akad_address, akad_maps,
+          resepsi_date, resepsi_time, resepsi_time_end, resepsi_venue, resepsi_address, resepsi_maps,
+          ngunduh_date, ngunduh_time, ngunduh_time_end, ngunduh_venue, ngunduh_address, ngunduh_maps,
+          instagram, love_story, gift_items, gift_platform, gift_number, gift_name, gift_info, music_pref,
           customer_name, customer_phone, notes, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'baru')`,
+        ) VALUES (
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, 'baru'
+        )`,
         [
           code, data.design_id, data.design_name, data.price,
           data.groom_nickname, data.groom_name, data.bride_nickname, data.bride_name,
           data.groom_parents, data.bride_parents,
-          data.akad_date, data.akad_time, data.akad_venue, data.akad_address, data.akad_maps,
-          data.resepsi_date, data.resepsi_time, data.resepsi_venue, data.resepsi_address, data.resepsi_maps,
-          data.ngunduh_date, data.ngunduh_time, data.ngunduh_venue, data.ngunduh_address, data.ngunduh_maps,
-          data.instagram, data.love_story, data.gift_info, data.gift_platform, data.gift_number, data.gift_name, data.music_pref,
+          data.groom_instagram || '', data.bride_instagram || '',
+          data.akad_date, data.akad_time, data.akad_time_end || '', data.akad_venue, data.akad_address, data.akad_maps,
+          data.resepsi_date, data.resepsi_time, data.resepsi_time_end || '', data.resepsi_venue, data.resepsi_address, data.resepsi_maps,
+          data.ngunduh_date, data.ngunduh_time, data.ngunduh_time_end || '', data.ngunduh_venue, data.ngunduh_address, data.ngunduh_maps,
+          data.instagram || '', data.love_story,
+          data.gift_items || '', data.gift_platform || '', data.gift_number || '', data.gift_name || '', data.gift_info || '',
+          data.music_pref,
           data.customer_name, data.customer_phone, data.notes,
         ]
       );
