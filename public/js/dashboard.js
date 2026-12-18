@@ -241,6 +241,19 @@ window.Dashboard = (function () {
     `;
   }
 
+  // hadiah pernikahan: pesanan baru punya 3 kolom (platform / nomor / nama),
+  // pesanan lama masih tampil sebagai rekening kado teks biasa
+  function giftRows(order) {
+    if (order.gift_platform || order.gift_number || order.gift_name) {
+      return (
+        row('Hadiah — Platform', order.gift_platform) +
+        row('Hadiah — No. Rekening', order.gift_number) +
+        row('Hadiah — Nama', order.gift_name ? 'a.n. ' + order.gift_name : '')
+      );
+    }
+    return row('Rekening kado (lama)', order.gift_info);
+  }
+
   function renderDrawer(order) {
     const root = document.getElementById('drawer-root');
     const head = root.querySelector('.drawer-head');
@@ -300,7 +313,7 @@ window.Dashboard = (function () {
       <div class="drawer-group">
         <h4>Ekstra</h4>
         ${row('Love story', order.love_story)}
-        ${row('Rekening kado', order.gift_info)}
+        ${giftRows(order)}
         ${row('Musik', order.music_pref)}
       </div>
 
@@ -569,7 +582,7 @@ window.Dashboard = (function () {
       'akad_date', 'akad_time', 'akad_venue', 'akad_address', 'akad_maps',
       'resepsi_date', 'resepsi_time', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
       'ngunduh_date', 'ngunduh_time', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
-      'instagram', 'love_story', 'gift_info', 'music_pref',
+      'instagram', 'love_story', 'gift_platform', 'gift_number', 'gift_name', 'gift_info', 'music_pref',
       'customer_name', 'customer_phone', 'notes', 'admin_notes',
       'created_at', 'updated_at',
     ];
