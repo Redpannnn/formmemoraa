@@ -9,14 +9,17 @@ window.FormView = (function () {
   let activeCat = '';   // kategori yang lagi dibuka di navbar (kosong = belum dipilih)
 
   const FIELDS = [
-    'groom_nickname', 'groom_name', 'bride_nickname', 'bride_name', 'groom_parents', 'bride_parents',
+    'groom_nickname', 'groom_name', 'groom_instagram',
+    'bride_nickname', 'bride_name', 'bride_instagram',
+    'groom_parents', 'bride_parents',
     'akad_date', 'akad_time', 'akad_venue', 'akad_address', 'akad_maps',
     'resepsi_date', 'resepsi_time', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
     'ngunduh_date', 'ngunduh_time', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
-    'instagram',
-    'love_story', 'gift_platform', 'gift_number', 'gift_name', 'music_pref',
+    'love_story', 'music_pref',
     'customer_name', 'customer_phone', 'notes',
   ];
+  const EVENTS = ['akad', 'resepsi', 'ngunduh'];
+  const MAX_GIFTS = 8;
 
   // urutan & label kategori — mengikuti katalog Memoraa (template.memoraa-invitation.my.id)
   const CATEGORY_ORDER = ['adat', 'minimalis', 'ilustrasi', 'luxury', 'photo-series', 'floral'];
@@ -39,18 +42,39 @@ window.FormView = (function () {
   function init() {
     const form = document.getElementById('order-form');
     form.addEventListener('submit', onSubmit);
-    form.querySelectorAll('input, textarea').forEach((el) => {
-      el.addEventListener('input', () => {
-        clearFieldError(el.name);
-        updateProgress();
-      });
+
+    // delegasi event: jalan juga buat baris hadiah yang ditambah dinamis
+    form.addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el.matches || !el.matches('input, textarea')) return;
+      if (el.name) clearFieldError(el.name);
+      updateProgress();
     });
+    form.addEventListener('change', (e) => {
+      const el = e.target;
+      if (el.classList && el.classList.contains('time-end-mode')) syncTimeEndMode(el);
+      updateProgress();
+    });
+
     // tombol "Pakai Lokasi Sekarang" per acara
     form.addEventListener('click', onGeoClick);
+
+    // hadiah pernikahan: tambah / hapus baris
+    document.getElementById('btn-add-gift').addEventListener('click', addGiftRow);
+    document.getElementById('gift-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('.gift-remove');
+      if (!btn) return;
+      btn.closest('.gift-row').remove();
+      refreshGiftRemoveState();
+      updateProgress();
+    });
+
     document.getElementById('btn-new-order').addEventListener('click', resetForm);
     document.getElementById('btn-copy-code').addEventListener('click', () => {
       U.copyText(document.getElementById('success-code').textContent.trim());
     });
+
+    addGiftRow(); // baris hadiah pertama
     loadDesigns();
   }
 
@@ -90,6 +114,80 @@ window.FormView = (function () {
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
+  }
+
+  // ================= WAKTU SELESAI ACARA (jam / selesai) =================
+  function syncTimeEndMode(sel) {
+    const input = document.getElementById(sel.dataset.for);
+    if (!input) return;
+    if (sel.value === 'jam') {
+      input.disabled = false;
+    } else {
+      input.disabled = true;
+      input.value = '';
+    }
+    clearFieldError(sel.dataset.for);
+  }
+
+  function syncAllTimeEndModes() {
+    document.querySelectorAll('.time-end-mode').forEach(syncTimeEndMode);
+  }
+
+  function timeEndPayload(ev) {
+    const mode = document.getElementById(`${ev}_time_end_mode`)?.value || '';
+    const tval = document.getElementById(`${ev}_time_end`)?.value || '';
+    if (mode === 'jam') return tval;
+    if (mode === 'selesai') return 'selesai';
+    return '';
+  }
+
+  // ================= HADIAH PERNIKAHAN (bisa lebih dari satu) =================
+  function giftRowHtml() {
+    return `
+      <div class="gift-grid gift-row">
+        <input name="gift_platform" type="text" maxlength="40" placeholder="Platform (BRI, BCA, dll)" autocomplete="off" />
+        <input name="gift_number" type="text" inputmode="numeric" maxlength="30" placeholder="Nomor rekening" autocomplete="off" />
+        <input name="gift_name" class="gift-name" type="text" maxlength="120" placeholder="Nama (a.n.)" autocomplete="off" />
+        <button type="button" class="gift-remove" title="Hapus baris ini" aria-label="Hapus baris hadiah ini">&times;</button>
+      </div>
+    `;
+  }
+
+  function addGiftRow() {
+    const list = document.getElementById('gift-list');
+    if (!list) return;
+    if (list.querySelectorAll('.gift-row').length >= MAX_GIFTS) {
+      U.toast(`Maksimal ${MAX_GIFTS} hadiah ya`, 'err');
+      return;
+    }
+    list.insertAdjacentHTML('beforeend', giftRowHtml());
+    refreshGiftRemoveState();
+    updateProgress();
+  }
+
+  function refreshGiftRemoveState() {
+    const rows = document.querySelectorAll('#gift-list .gift-row');
+    rows.forEach((r) => {
+      const btn = r.querySelector('.gift-remove');
+      if (btn) btn.hidden = rows.length <= 1;
+    });
+  }
+
+  function resetGifts() {
+    const list = document.getElementById('gift-list');
+    if (!list) return;
+    list.innerHTML = giftRowHtml();
+    refreshGiftRemoveState();
+  }
+
+  function collectGifts() {
+    return [...document.querySelectorAll('#gift-list .gift-row')]
+      .map((rowEl) => ({
+        platform: rowEl.querySelector('[name="gift_platform"]')?.value.trim() || '',
+        number: rowEl.querySelector('[name="gift_number"]')?.value.trim() || '',
+        name: rowEl.querySelector('[name="gift_name"]')?.value.trim() || '',
+      }))
+      .filter((g) => g.platform || g.number || g.name);
   }
 
   // ================= DESAIN: NAVBAR KATEGORI =================
@@ -224,8 +322,10 @@ window.FormView = (function () {
     const bar = document.querySelector('#form-progress .bar');
     if (!bar) return;
     const filled = FIELDS.filter((f) => String(document.getElementById(f)?.value || '').trim()).length
-      + (selectedDesign ? 1 : 0);
-    const total = FIELDS.length + 1;
+      + (selectedDesign ? 1 : 0)
+      + (EVENTS.some((ev) => (document.getElementById(`${ev}_time_end_mode`)?.value || '') !== '') ? 1 : 0)
+      + (collectGifts().length ? 1 : 0);
+    const total = FIELDS.length + 3;
     bar.style.width = Math.round((filled / total) * 100) + '%';
   }
 
@@ -247,6 +347,10 @@ window.FormView = (function () {
     const payload = {};
     FIELDS.forEach((f) => { payload[f] = document.getElementById(f)?.value?.trim() || ''; });
     payload.design_id = selectedDesign || '';
+    // waktu selesai tiap acara: '' | 'HH:MM' | 'selesai'
+    EVENTS.forEach((ev) => { payload[`${ev}_time_end`] = timeEndPayload(ev); });
+    // hadiah pernikahan: array [{platform, number, name}] (boleh lebih dari satu)
+    payload.gift_items = collectGifts();
     return payload;
   }
 
@@ -259,6 +363,14 @@ window.FormView = (function () {
     if (!payload.design_id) errors.design_id = 'Pilih salah satu desain undangan dulu ya';
     if (!payload.akad_date && !payload.resepsi_date && !payload.ngunduh_date) {
       errors.akad_date = 'Isi minimal salah satu tanggal acara (akad / resepsi / ngunduh mantu)';
+    }
+    // waktu selesai dipilih "Jam tertentu" tapi jamnya kosong
+    for (const ev of EVENTS) {
+      const mode = document.getElementById(`${ev}_time_end_mode`)?.value || '';
+      const tval = document.getElementById(`${ev}_time_end`)?.value || '';
+      if (mode === 'jam' && !tval) {
+        errors[`${ev}_time_end`] = 'Isi jam selesainya, atau ganti pilihan jadi "Sampai selesai"';
+      }
     }
     if (!payload.customer_name) errors.customer_name = 'Wajib diisi';
     if (!payload.customer_phone) errors.customer_phone = 'Wajib diisi';
@@ -324,6 +436,8 @@ window.FormView = (function () {
 
   function resetForm() {
     document.getElementById('order-form').reset();
+    syncAllTimeEndModes();
+    resetGifts();
     document.getElementById('order-form').hidden = false;
     document.querySelector('.hero').hidden = false;
     document.getElementById('success-panel').hidden = true;
