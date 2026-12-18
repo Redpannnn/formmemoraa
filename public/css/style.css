@@ -754,3 +754,91 @@ body {
   .toolbar .search-wrap { flex: 1; }
   .topbar-inner { padding: 10px 14px; }
 }
+
+/* ============================ REVISI: WAKTU SELESAI & HADIAH MULTI ============================ */
+/* Waktu selesai acara: dropdown (jam tertentu / sampai selesai) + input jam */
+.time-end-row { display: flex; gap: 8px; }
+.time-end-row select {
+  width: 200px;
+  flex: none;
+  font: inherit;
+  color: var(--ink);
+  background: #fdfbf8;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 13px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.time-end-row select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(157, 60, 79, 0.12);
+  background: #fff;
+}
+.time-end-row input[type="time"] { flex: 1; min-width: 0; }
+.time-end-row input:disabled { background: #f3ede6; color: var(--muted); cursor: not-allowed; }
+
+/* Daftar hadiah pernikahan: bisa lebih dari satu baris (tombol + / hapus per baris) */
+.gift-row { position: relative; margin-bottom: 8px; }
+.gift-remove {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid var(--danger);
+  background: #fff;
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+.gift-remove:hover { background: var(--danger); color: #fff; }
+.btn-add-gift {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1.5px dashed rgba(157, 60, 79, 0.45);
+  border-radius: 999px;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.btn-add-gift:hover { background: rgba(157, 60, 79, 0.14); border-style: solid; }
+
+/* Tabel hadiah di drawer admin (kalau pesanan punya lebih dari satu hadiah) */
+.gift-mini-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.gift-mini-table th, .gift-mini-table td {
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.gift-mini-table th {
+  background: #faf6f1;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .time-end-row select { width: auto; flex: 1; min-width: 0; }
+  .time-end-row input[type="time"] { flex: 1; }
+}
