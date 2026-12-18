@@ -1,6 +1,10 @@
 # Cloudflare Pages redirects
-# /admin dan /dashboard membuka aplikasi (login admin / dashboard admin)
+# /admin, /form/admin & /dashboard membuka aplikasi (login admin / dashboard admin)
 /admin        /index.html   200
 /admin/       /index.html   200
+/form         /index.html   200
+/form/        /index.html   200
+/form/admin   /index.html   200
+/form/admin/  /index.html   200
 /dashboard    /index.html   200
 /dashboard/   /index.html   200
