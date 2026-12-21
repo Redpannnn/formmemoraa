@@ -29,8 +29,13 @@ CREATE TABLE IF NOT EXISTS orders (
   groom_name      TEXT NOT NULL DEFAULT '',
   bride_nickname  TEXT NOT NULL DEFAULT '',
   bride_name      TEXT NOT NULL DEFAULT '',
-  groom_parents   TEXT NOT NULL DEFAULT '',
-  bride_parents   TEXT NOT NULL DEFAULT '',
+  groom_parents   TEXT NOT NULL DEFAULT '',    -- (lama) gabungan — dipakai CSV & tampilan lama
+  bride_parents   TEXT NOT NULL DEFAULT '',    -- (lama) gabungan — dipakai CSV & tampilan lama
+  -- nama orang tua dipisah per orang (revisi Memoraa)
+  groom_father    TEXT NOT NULL DEFAULT '',
+  groom_mother    TEXT NOT NULL DEFAULT '',
+  bride_father    TEXT NOT NULL DEFAULT '',
+  bride_mother    TEXT NOT NULL DEFAULT '',
   -- instagram per mempelai (revisi Memoraa; kolom `instagram` di bawah = data lama)
   groom_instagram TEXT NOT NULL DEFAULT '',
   bride_instagram TEXT NOT NULL DEFAULT '',
