@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS orders (
   gift_number     TEXT NOT NULL DEFAULT '',
   gift_name       TEXT NOT NULL DEFAULT '',
   music_pref      TEXT NOT NULL DEFAULT '',
+  -- foto mempelai (revisi Memoraa): JSON array URL dari repo upload GitHub
+  photos          TEXT NOT NULL DEFAULT '',
   customer_name   TEXT NOT NULL DEFAULT '',
   customer_phone  TEXT NOT NULL DEFAULT '',
   notes           TEXT NOT NULL DEFAULT '',
@@ -127,7 +129,8 @@ async function tableColumns(db, table) {
  * - orders: kolom acara per-event (venue/address/maps utk akad, resepsi, ngunduh mantu)
  * - orders revisi Memoraa: instagram per mempelai, waktu selesai tiap acara,
  *   gift_items (JSON daftar hadiah, bisa lebih dari satu),
- *   dan nama orang tua dipisah per orang (bapak & ibu)
+ *   nama orang tua dipisah per orang (bapak & ibu),
+ *   dan photos (JSON array URL foto mempelai)
  * - pindahkan nilai venue/venue_address/maps_link lama ke blok akad, lalu buang kolom lama + email
  * Semua langkah aman dijalankan berulang (idempoten).
  */
@@ -172,6 +175,8 @@ async function migrateExisting(db) {
       ['groom_mother', "TEXT NOT NULL DEFAULT ''"],
       ['bride_father', "TEXT NOT NULL DEFAULT ''"],
       ['bride_mother', "TEXT NOT NULL DEFAULT ''"],
+      // revisi Memoraa: foto mempelai (JSON array URL)
+      ['photos', "TEXT NOT NULL DEFAULT ''"],
     ];
     for (const [col, def] of additions) {
       if (!oCols.includes(col)) {
@@ -379,6 +384,7 @@ const ORDER_COLUMNS = `
   resepsi_date, resepsi_time, resepsi_time_end, resepsi_venue, resepsi_address, resepsi_maps,
   ngunduh_date, ngunduh_time, ngunduh_time_end, ngunduh_venue, ngunduh_address, ngunduh_maps,
   instagram, love_story, gift_info, gift_items, gift_platform, gift_number, gift_name, music_pref,
+  photos,
   customer_name, customer_phone, notes, admin_notes, status,
   created_at, updated_at
 `;
@@ -388,7 +394,7 @@ const LIST_COLUMNS = `
   groom_nickname, bride_nickname, groom_name, bride_name,
   groom_father, groom_mother, bride_father, bride_mother, groom_parents, bride_parents,
   akad_date, resepsi_date, ngunduh_date, customer_name, customer_phone,
-  status, admin_notes, created_at, updated_at
+  photos, status, admin_notes, created_at, updated_at
 `;
 
 export const ORDER_STATUSES = ['baru', 'diproses', 'selesai', 'batal'];
@@ -448,13 +454,14 @@ export async function createOrder(env, data) {
           resepsi_date, resepsi_time, resepsi_time_end, resepsi_venue, resepsi_address, resepsi_maps,
           ngunduh_date, ngunduh_time, ngunduh_time_end, ngunduh_venue, ngunduh_address, ngunduh_maps,
           instagram, love_story, gift_items, gift_platform, gift_number, gift_name, gift_info, music_pref,
+          photos,
           customer_name, customer_phone, notes, status
         ) VALUES (
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, 'baru'
+          ?, ?, ?, ?, ?, ?, 'baru'
         )`,
         [
           code, data.design_id, data.design_name, data.price,
@@ -468,6 +475,7 @@ export async function createOrder(env, data) {
           data.instagram || '', data.love_story,
           data.gift_items || '', data.gift_platform || '', data.gift_number || '', data.gift_name || '', data.gift_info || '',
           data.music_pref,
+          data.photos || '',
           data.customer_name, data.customer_phone, data.notes,
         ]
       );
