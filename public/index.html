@@ -305,9 +305,24 @@
         </div>
       </fieldset>
 
-      <!-- 5. Data Pemesan -->
+      <!-- 5. Foto Mempelai -->
       <fieldset class="form-section">
-        <legend class="section-title"><span class="section-num">5</span> Data Pemesan</legend>
+        <legend class="section-title"><span class="section-num">5</span> Foto Mempelai</legend>
+        <div class="field">
+          <label for="photo-input">Foto untuk undangan (opsional, maksimal 10 foto)</label>
+          <input id="photo-input" name="photo_input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple />
+          <p class="field-hint">
+            Pilih satu atau beberapa foto sekaligus — otomatis langsung diupload.
+            JPG / PNG / WEBP / GIF, tiap file maksimal 10MB.
+          </p>
+          <p class="field-error" data-error-for="photos"></p>
+        </div>
+        <div id="photo-list" class="photo-list" aria-live="polite"></div>
+      </fieldset>
+
+      <!-- 6. Data Pemesan -->
+      <fieldset class="form-section">
+        <legend class="section-title"><span class="section-num">6</span> Data Pemesan</legend>
         <div class="grid-2">
           <div class="field">
             <label for="customer_name">Nama pemesan <em>*</em></label>
