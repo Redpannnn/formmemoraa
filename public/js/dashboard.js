@@ -309,6 +309,36 @@ window.Dashboard = (function () {
     return row('Rekening kado (lama)', order.gift_info);
   }
 
+  // ---------- foto mempelai ----------
+  // photos = JSON array of URL (hasil /api/upload ke repo GitHub); pesanan lama: kolom kosong
+  function parsePhotos(order) {
+    if (!order.photos) return [];
+    try {
+      const arr = JSON.parse(order.photos);
+      if (!Array.isArray(arr)) return [];
+      return arr.filter((u) => typeof u === 'string' && u);
+    } catch {
+      return [];
+    }
+  }
+
+  function photosGroup(order) {
+    const photoUrls = parsePhotos(order);
+    if (!photoUrls.length) return '';
+    return `
+      <div class="drawer-group">
+        <h4>Foto Mempelai (${photoUrls.length})</h4>
+        <div class="photo-grid">
+          ${photoUrls.map((u) => `
+            <a class="photo-cell" href="${U.esc(u)}" target="_blank" rel="noopener" title="Buka foto ukuran penuh">
+              <img src="${U.esc(u)}" alt="Foto mempelai" loading="lazy" />
+            </a>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
   function renderDrawer(order) {
     const root = document.getElementById('drawer-root');
     const head = root.querySelector('.drawer-head');
@@ -363,6 +393,8 @@ window.Dashboard = (function () {
         ${row('IG mempelai wanita', order.bride_instagram ? '@' + order.bride_instagram : '')}
         ${(!order.groom_instagram && !order.bride_instagram && order.instagram) ? row('Instagram (lama)', '@' + order.instagram) : ''}
       </div>
+
+      ${photosGroup(order)}
 
       <div class="drawer-group">
         <h4>Detail Acara</h4>
@@ -419,6 +451,10 @@ window.Dashboard = (function () {
             .map((g, i) => `${i + 1}. ${[g.platform, g.number, g.name ? 'a.n. ' + g.name : ''].filter(Boolean).join(' · ') || '-'}`)
             .join('\n')
         : (order.gift_info || '-');
+      const photoUrls = parsePhotos(order);
+      const photoText = photoUrls.length
+        ? '\n' + photoUrls.map((u, i) => `${i + 1}. ${u}`).join('\n')
+        : ' -';
       const lines = [
         `Kode: ${order.order_code}`,
         `Desain: ${order.design_name} (${U.fmtRp(order.price)})`,
@@ -433,6 +469,7 @@ window.Dashboard = (function () {
         `Story: ${order.love_story || '-'}`,
         `Hadiah:\n${giftText}`,
         `Musik: ${order.music_pref || '-'}`,
+        `Foto (${photoUrls.length}):${photoText}`,
         `Pemesan: ${order.customer_name} (${order.customer_phone})`,
         `Catatan: ${order.notes || '-'}`,
       ];
@@ -654,7 +691,7 @@ window.Dashboard = (function () {
       'akad_date', 'akad_time', 'akad_time_end', 'akad_venue', 'akad_address', 'akad_maps',
       'resepsi_date', 'resepsi_time', 'resepsi_time_end', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
       'ngunduh_date', 'ngunduh_time', 'ngunduh_time_end', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
-      'instagram', 'love_story', 'gift_platform', 'gift_number', 'gift_name', 'gift_items', 'gift_info', 'music_pref',
+      'instagram', 'love_story', 'gift_platform', 'gift_number', 'gift_name', 'gift_items', 'gift_info', 'music_pref', 'photos',
       'customer_name', 'customer_phone', 'notes', 'admin_notes',
       'created_at', 'updated_at',
     ];
