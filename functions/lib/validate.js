@@ -30,6 +30,9 @@ const MAPS_RE = /^(https?:\/\/|[\w.-]+\.[a-z]{2,})/i;
 // Hadiah pernikahan: maksimal 10 baris, tiap baris { platform, number, name }
 const MAX_GIFTS = 10;
 
+// Foto mempelai: maksimal 10 URL, tiap URL maksimal 300 karakter, wajib https
+const MAX_PHOTOS = 10;
+
 /**
  * Validasi payload POST /api/orders.
  * Mengembalikan { ok: true, data } atau { ok: false, errors: {field: pesan} }.
@@ -47,6 +50,7 @@ const MAX_GIFTS = 10;
  * - Waktu selesai tiap acara: kosong / "HH:MM" / "selesai"
  * - Hadiah pernikahan bisa lebih dari satu: gift_items = [{platform, number, name}]
  *   (client lama yang masih kirim gift_platform/gift_number/gift_name tetap diterima)
+ * - Foto mempelai: photos = array URL hasil /api/upload (disimpan ke repo GitHub)
  */
 export function validateOrder(body, design) {
   const errors = {};
@@ -144,6 +148,30 @@ export function validateOrder(body, design) {
     : cleanStr(body.gift_info, 300, { multiline: true });
 
   data.music_pref = cleanStr(body.music_pref, 160);
+
+  // foto mempelai: array URL https hasil /api/upload (revisi Memoraa).
+  // Simpan sebagai JSON string (pola yang sama dengan gift_items).
+  // Hanya terima https & buang duplikat; jumlah dibatasi biar payload wajar.
+  let photosRaw = body.photos;
+  if (photosRaw === undefined || photosRaw === null || photosRaw === '') photosRaw = [];
+  if (typeof photosRaw === 'string' && photosRaw.trim()) {
+    try {
+      const parsed = JSON.parse(photosRaw);
+      if (Array.isArray(parsed)) photosRaw = parsed;
+    } catch {
+      photosRaw = null;
+    }
+  }
+  if (!Array.isArray(photosRaw)) {
+    errors.photos = 'Format foto tidak valid — kirim ulang fotonya ya';
+    photosRaw = [];
+  }
+  const photos = [...new Set(
+    photosRaw
+      .map((u) => cleanStr(u, 300))
+      .filter((u) => /^https:\/\/[^\s"<>]+$/i.test(u))
+  )].slice(0, MAX_PHOTOS);
+  data.photos = photos.length ? JSON.stringify(photos) : '';
 
   data.customer_name = cleanStr(body.customer_name, 120);
   if (!data.customer_name) errors.customer_name = 'Nama pemesan wajib diisi';
