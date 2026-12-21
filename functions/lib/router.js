@@ -4,6 +4,7 @@
  *  - Dev server lokal            (scripts/dev.js)
  * Env yang dibutuhkan:
  *  TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, ADMIN_PASSWORD, ADMIN_SECRET, ADMIN_WA_NUMBER
+ *  Upload foto (opsional): GH_UPLOAD_TOKEN, GH_UPLOAD_REPO, GH_UPLOAD_BRANCH
  */
 
 import {
@@ -13,13 +14,17 @@ import {
   getStats, getSettings, putSettings,
 } from './db.js';
 import { validateOrder } from './validate.js';
+import { uploadPhotoToGitHub, allowedPhotoType, slugifyFolder } from './github.js';
 import {
   json, apiError, timingSafeEqual,
 } from './util.js';
 import {
   createSessionToken, verifySession, sessionCookie, clearSessionCookie,
-  loginThrottleCheck, loginThrottleRecord, clientIp,
+  loginThrottleCheck, loginThrottleRecord, uploadThrottleCheck, uploadThrottleRecord, clientIp,
 } from './auth.js';
+
+// ukuran maksimal 1 foto yang diupload ke /api/upload
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
 
 async function readJsonBody(request) {
   try {
@@ -180,6 +185,50 @@ export async function handleApi(request, env) {
       if (!existing) return apiError('Pesanan tidak ditemukan', 404);
       await deleteOrder(env, seg[1]);
       return json({ ok: true });
+    }
+  }
+
+  if (seg[0] === 'upload' && method === 'POST' && seg.length === 1) {
+    // Upload foto mempelai (public) → disimpan ke repo GitHub via Contents API.
+    // Hitung SETIAP percobaan (bukan cuma yang gagal) biar token nggak bisa disalahgunakan.
+    const ip = clientIp(request);
+    const gate = uploadThrottleCheck(ip);
+    if (gate.blocked) {
+      return json(
+        { ok: false, error: `Terlalu banyak upload. Coba lagi dalam ${gate.retryAfterSec} detik.` },
+        429,
+        { 'retry-after': String(gate.retryAfterSec) }
+      );
+    }
+    uploadThrottleRecord(ip);
+
+    let form;
+    try {
+      form = await request.formData();
+    } catch {
+      return apiError('Format upload tidak valid', 400);
+    }
+    const file = form.get('file');
+    if (!file || typeof file === 'string') {
+      return apiError('Pilih file foto dulu ya', 400, { field: 'photos' });
+    }
+    const ext = allowedPhotoType(file.type);
+    if (!ext) {
+      return apiError('Format file harus JPG, PNG, WEBP, atau GIF', 400, { field: 'photos' });
+    }
+    if (Number(file.size) > MAX_UPLOAD_BYTES) {
+      return apiError('Ukuran foto maksimal 10MB', 413, { field: 'photos' });
+    }
+
+    // nama folder per mempelai dikirim client (slug dari nama panggilan);
+    // kosong → github.js otomatis pakai draft-<tanggal>
+    const slug = slugifyFolder(String(form.get('folder') || ''), 48);
+    try {
+      const uploaded = await uploadPhotoToGitHub(env, { file, slug, ext });
+      return json({ ok: true, url: uploaded.url, path: uploaded.path }, 201);
+    } catch (err) {
+      const status = err && err.kind === 'upstream' ? 502 : 500;
+      return apiError(err.message || 'Gagal upload foto', status);
     }
   }
 
