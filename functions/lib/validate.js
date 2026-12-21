@@ -41,6 +41,9 @@ const MAX_GIFTS = 10;
  * Revisi Memoraa:
  * - Instagram per mempelai: groom_instagram & bride_instagram
  *   (kolom lama `instagram` tetap diterima untuk kompatibilitas)
+ * - Nama orang tua dipisah per orang tua: groom_father/groom_mother &
+ *   bride_father/bride_mother (client lama yang masih kirim satu kolom
+ *   gabungan groom_parents/bride_parents tetap diterima & dipecah otomatis)
  * - Waktu selesai tiap acara: kosong / "HH:MM" / "selesai"
  * - Hadiah pernikahan bisa lebih dari satu: gift_items = [{platform, number, name}]
  *   (client lama yang masih kirim gift_platform/gift_number/gift_name tetap diterima)
@@ -58,8 +61,25 @@ export function validateOrder(body, design) {
   if (!data.bride_nickname) errors.bride_nickname = 'Nama panggilan mempelai wanita wajib diisi';
   if (!data.bride_name) errors.bride_name = 'Nama lengkap mempelai wanita wajib diisi';
 
-  data.groom_parents = cleanStr(body.groom_parents, 160);
-  data.bride_parents = cleanStr(body.bride_parents, 160);
+  // nama orang tua per mempelai dipisah jadi bapak & ibu (revisi Memoraa)
+  data.groom_father = cleanStr(body.groom_father, 120);
+  data.groom_mother = cleanStr(body.groom_mother, 120);
+  data.bride_father = cleanStr(body.bride_father, 120);
+  data.bride_mother = cleanStr(body.bride_mother, 120);
+  // client lama masih kirim satu kolom gabungan → pecah jadi bapak/ibu (kalau kolom baru kosong)
+  if (!data.groom_father && !data.groom_mother && body.groom_parents) {
+    const legacy = splitParents(body.groom_parents);
+    data.groom_father = legacy.father;
+    data.groom_mother = legacy.mother;
+  }
+  if (!data.bride_father && !data.bride_mother && body.bride_parents) {
+    const legacy = splitParents(body.bride_parents);
+    data.bride_father = legacy.father;
+    data.bride_mother = legacy.mother;
+  }
+  // ringkasan gabungan tetap diisi (dipakai CSV export & tampilan lama)
+  data.groom_parents = combineParents(data.groom_father, data.groom_mother, cleanStr(body.groom_parents, 160));
+  data.bride_parents = combineParents(data.bride_father, data.bride_mother, cleanStr(body.bride_parents, 160));
 
   // desain diverifikasi sudah ada & aktif (dilakukan router sebelum memanggil fungsi ini)
   data.design_id = design.id;
@@ -138,6 +158,23 @@ export function validateOrder(body, design) {
   data.notes = cleanStr(body.notes, 1000, { multiline: true });
 
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, data };
+}
+
+/**
+ * Pecah satu kolom "Nama orang tua" lama (mis. "Bpk. H. Wijaya & Ibu Hj. Sari")
+ * jadi { father, mother }. Pemisah yang dikenali: "&" atau baris baru.
+ * Kalau tidak ada pemisah, seluruh teks dianggap nama bapak.
+ */
+function splitParents(raw) {
+  const parts = String(raw || '').split(/[&\n]/).map((s) => s.trim()).filter(Boolean);
+  return { father: parts[0] || '', mother: parts.slice(1).join(' & ') || '' };
+}
+
+/** Gabung nama bapak & ibu jadi satu baris ringkasan; fallback ke teks lama. */
+function combineParents(father, mother, legacy) {
+  const parts = [father, mother].map((s) => String(s || '').trim()).filter(Boolean);
+  if (parts.length) return parts.join(' & ');
+  return legacy || '';
 }
 
 /**
