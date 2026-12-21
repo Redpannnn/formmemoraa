@@ -11,7 +11,7 @@ window.FormView = (function () {
   const FIELDS = [
     'groom_nickname', 'groom_name', 'groom_instagram',
     'bride_nickname', 'bride_name', 'bride_instagram',
-    'groom_parents', 'bride_parents',
+    'groom_father', 'groom_mother', 'bride_father', 'bride_mother',
     'akad_date', 'akad_time', 'akad_venue', 'akad_address', 'akad_maps',
     'resepsi_date', 'resepsi_time', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
     'ngunduh_date', 'ngunduh_time', 'ngunduh_venue', 'ngunduh_address', 'ngunduh_maps',
