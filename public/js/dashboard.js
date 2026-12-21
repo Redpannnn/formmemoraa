@@ -231,6 +231,13 @@ window.Dashboard = (function () {
     return start || end;
   }
 
+  // nama orang tua: gabung kolom bapak & ibu (pesanan baru), fallback ke satu kolom lama (pesanan lama)
+  function parentsText(father, mother, legacy) {
+    const parts = [father, mother].map((s) => String(s || '').trim()).filter(Boolean);
+    if (parts.length) return parts.join(' & ');
+    return String(legacy || '').trim();
+  }
+
   function eventGroup(label, ev) {
     const hasAny = ev.date || ev.time || ev.timeEnd || ev.venue || ev.address || ev.maps;
     if (!hasAny) return '';
@@ -344,11 +351,15 @@ window.Dashboard = (function () {
         <h4>Data Mempelai</h4>
         ${row('Pria (panggilan)', order.groom_nickname)}
         ${row('Pria (lengkap)', order.groom_name)}
-        ${row('Ortu pria', order.groom_parents)}
+        ${row('Bapak mempelai pria', order.groom_father)}
+        ${row('Ibu mempelai pria', order.groom_mother)}
+        ${(!order.groom_father && !order.groom_mother && order.groom_parents) ? row('Ortu pria (lama)', order.groom_parents) : ''}
         ${row('IG mempelai pria', order.groom_instagram ? '@' + order.groom_instagram : '')}
         ${row('Wanita (panggilan)', order.bride_nickname)}
         ${row('Wanita (lengkap)', order.bride_name)}
-        ${row('Ortu wanita', order.bride_parents)}
+        ${row('Bapak mempelai wanita', order.bride_father)}
+        ${row('Ibu mempelai wanita', order.bride_mother)}
+        ${(!order.bride_father && !order.bride_mother && order.bride_parents) ? row('Ortu wanita (lama)', order.bride_parents) : ''}
         ${row('IG mempelai wanita', order.bride_instagram ? '@' + order.bride_instagram : '')}
         ${(!order.groom_instagram && !order.bride_instagram && order.instagram) ? row('Instagram (lama)', '@' + order.instagram) : ''}
       </div>
@@ -412,7 +423,8 @@ window.Dashboard = (function () {
         `Kode: ${order.order_code}`,
         `Desain: ${order.design_name} (${U.fmtRp(order.price)})`,
         `Mempelai: ${order.groom_nickname} (${order.groom_name}) & ${order.bride_nickname} (${order.bride_name})`,
-        `Ortu: ${order.groom_parents || '-'} / ${order.bride_parents || '-'}`,
+        `Ortu pria: ${parentsText(order.groom_father, order.groom_mother, order.groom_parents) || '-'}`,
+        `Ortu wanita: ${parentsText(order.bride_father, order.bride_mother, order.bride_parents) || '-'}`,
         `IG pria: ${order.groom_instagram ? '@' + order.groom_instagram : '-'}`,
         `IG wanita: ${order.bride_instagram ? '@' + order.bride_instagram : '-'}`,
         evLine('Akad', { date: order.akad_date, time: order.akad_time, timeEnd: order.akad_time_end, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps }),
@@ -637,6 +649,7 @@ window.Dashboard = (function () {
       'order_code', 'status', 'design_name', 'price',
       'groom_nickname', 'groom_name', 'groom_instagram',
       'bride_nickname', 'bride_name', 'bride_instagram',
+      'groom_father', 'groom_mother', 'bride_father', 'bride_mother',
       'groom_parents', 'bride_parents',
       'akad_date', 'akad_time', 'akad_time_end', 'akad_venue', 'akad_address', 'akad_maps',
       'resepsi_date', 'resepsi_time', 'resepsi_time_end', 'resepsi_venue', 'resepsi_address', 'resepsi_maps',
