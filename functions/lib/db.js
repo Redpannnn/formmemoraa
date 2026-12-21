@@ -510,11 +510,15 @@ export async function getStats(env) {
   const db = getDb(env);
   const [totals, byStatus, popular, daily, recent] = await Promise.all([
     db.execute(
-      "SELECT COUNT(*) AS total_orders, COALESCE(SUM(CASE WHEN status != 'batal' THEN price ELSE 0 END), 0) AS revenue FROM orders"
+      // Estimasi pendapatan hanya menghitung pesanan berstatus 'selesai'
+      // (baru/diproses belum dibayar penuh, batal hangus)
+      "SELECT COUNT(*) AS total_orders, COALESCE(SUM(CASE WHEN status = 'selesai' THEN price ELSE 0 END), 0) AS revenue FROM orders"
     ),
     db.execute('SELECT status, COUNT(*) AS n FROM orders GROUP BY status'),
     db.execute(
-      "SELECT design_id, design_name, COUNT(*) AS n, SUM(price) AS revenue FROM orders WHERE status != 'batal' GROUP BY design_id, design_name ORDER BY n DESC, revenue DESC LIMIT 8"
+      // peringkat popularitas = semua pesanan aktif (non-batal),
+      // tapi revenue per desain juga hanya dari pesanan 'selesai' (konsisten dgn kartu pendapatan)
+      "SELECT design_id, design_name, COUNT(*) AS n, SUM(CASE WHEN status = 'selesai' THEN price ELSE 0 END) AS revenue FROM orders WHERE status != 'batal' GROUP BY design_id, design_name ORDER BY n DESC, revenue DESC LIMIT 8"
     ),
     db.execute(
       "SELECT strftime('%Y-%m-%d', created_at, '+7 hours') AS d, COUNT(*) AS n FROM orders WHERE date(created_at, '+7 hours') >= date('now', '+7 hours', '-13 days') GROUP BY d ORDER BY d"
