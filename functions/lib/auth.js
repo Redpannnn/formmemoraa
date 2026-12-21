@@ -77,32 +77,52 @@ export function clearSessionCookie() {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`;
 }
 
-// ---- Rate limit login (per-isolate) ----
-const attempts = new Map(); // ip → { count, resetAt }
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_ATTEMPTS = 5;
+// ---- Rate limit per-IP (per-isolate; pengaman tambahan, bukan pengganti WAF) ----
+// Pabrik throttle: 1 Map per keperluan (login gagal, upload publik), pola & semantik sama.
+function makeThrottle(maxHits, windowMs) {
+  const hits = new Map(); // ip → { count, resetAt }
+  return {
+    check(ip) {
+      const now = Date.now();
+      const entry = hits.get(ip);
+      if (!entry || entry.resetAt < now) {
+        hits.set(ip, { count: 0, resetAt: now + windowMs });
+        return { blocked: false };
+      }
+      if (entry.count >= maxHits) {
+        return { blocked: true, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+      }
+      return { blocked: false };
+    },
+    record(ip) {
+      const entry = hits.get(ip);
+      if (entry) entry.count += 1;
+      // bersih-bersih pelan-pelan
+      if (hits.size > 5000) {
+        const now = Date.now();
+        for (const [k, v] of hits) if (v.resetAt < now) hits.delete(k);
+      }
+    },
+  };
+}
+
+const loginThrottle = makeThrottle(5, 10 * 60 * 1000);
+const uploadThrottle = makeThrottle(30, 10 * 60 * 1000); // maks 30 foto / 10 menit / IP
 
 export function loginThrottleCheck(ip) {
-  const now = Date.now();
-  const entry = attempts.get(ip);
-  if (!entry || entry.resetAt < now) {
-    attempts.set(ip, { count: 0, resetAt: now + WINDOW_MS });
-    return { blocked: false };
-  }
-  if (entry.count >= MAX_ATTEMPTS) {
-    return { blocked: true, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
-  }
-  return { blocked: false };
+  return loginThrottle.check(ip);
 }
 
 export function loginThrottleRecord(ip) {
-  const entry = attempts.get(ip);
-  if (entry) entry.count += 1;
-  // bersih-bersih pelan-pelan
-  if (attempts.size > 5000) {
-    const now = Date.now();
-    for (const [k, v] of attempts) if (v.resetAt < now) attempts.delete(k);
-  }
+  loginThrottle.record(ip);
+}
+
+export function uploadThrottleCheck(ip) {
+  return uploadThrottle.check(ip);
+}
+
+export function uploadThrottleRecord(ip) {
+  uploadThrottle.record(ip);
 }
 
 export function clientIp(request) {
