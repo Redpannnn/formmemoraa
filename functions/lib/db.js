@@ -61,6 +61,11 @@ CREATE TABLE IF NOT EXISTS orders (
   bride_name      TEXT NOT NULL DEFAULT '',
   groom_parents   TEXT NOT NULL DEFAULT '',
   bride_parents   TEXT NOT NULL DEFAULT '',
+  -- nama orang tua dipisah per orang (revisi Memoraa)
+  groom_father    TEXT NOT NULL DEFAULT '',
+  groom_mother    TEXT NOT NULL DEFAULT '',
+  bride_father    TEXT NOT NULL DEFAULT '',
+  bride_mother    TEXT NOT NULL DEFAULT '',
   -- instagram per mempelai (revisi Memoraa)
   groom_instagram TEXT NOT NULL DEFAULT '',
   bride_instagram TEXT NOT NULL DEFAULT '',
@@ -121,7 +126,8 @@ async function tableColumns(db, table) {
  * - designs: tambah kolom category
  * - orders: kolom acara per-event (venue/address/maps utk akad, resepsi, ngunduh mantu)
  * - orders revisi Memoraa: instagram per mempelai, waktu selesai tiap acara,
- *   dan gift_items (JSON daftar hadiah, bisa lebih dari satu)
+ *   gift_items (JSON daftar hadiah, bisa lebih dari satu),
+ *   dan nama orang tua dipisah per orang (bapak & ibu)
  * - pindahkan nilai venue/venue_address/maps_link lama ke blok akad, lalu buang kolom lama + email
  * Semua langkah aman dijalankan berulang (idempoten).
  */
@@ -161,6 +167,11 @@ async function migrateExisting(db) {
       ['resepsi_time_end', "TEXT NOT NULL DEFAULT ''"],
       ['ngunduh_time_end', "TEXT NOT NULL DEFAULT ''"],
       ['gift_items', "TEXT NOT NULL DEFAULT ''"],
+      // revisi Memoraa: nama orang tua dipisah jadi kolom bapak & ibu
+      ['groom_father', "TEXT NOT NULL DEFAULT ''"],
+      ['groom_mother', "TEXT NOT NULL DEFAULT ''"],
+      ['bride_father', "TEXT NOT NULL DEFAULT ''"],
+      ['bride_mother', "TEXT NOT NULL DEFAULT ''"],
     ];
     for (const [col, def] of additions) {
       if (!oCols.includes(col)) {
@@ -176,6 +187,31 @@ async function migrateExisting(db) {
     }
     if (oCols.includes('maps_link')) {
       await db.execute("UPDATE orders SET akad_maps = maps_link WHERE akad_maps = '' AND maps_link != ''");
+    }
+    // pecahkan nama orang tua lama (satu kolom gabungan) jadi kolom bapak & ibu
+    if (oCols.includes('groom_parents')) {
+      await db.execute(
+        "UPDATE orders SET " +
+        "groom_father = TRIM(SUBSTR(groom_parents, 1, INSTR(groom_parents, '&') - 1)), " +
+        "groom_mother = TRIM(SUBSTR(groom_parents, INSTR(groom_parents, '&') + 1)) " +
+        "WHERE groom_parents LIKE '%&%' AND groom_father = '' AND groom_mother = ''"
+      );
+      await db.execute(
+        "UPDATE orders SET groom_father = groom_parents " +
+        "WHERE groom_parents != '' AND groom_parents NOT LIKE '%&%' AND groom_father = '' AND groom_mother = ''"
+      );
+    }
+    if (oCols.includes('bride_parents')) {
+      await db.execute(
+        "UPDATE orders SET " +
+        "bride_father = TRIM(SUBSTR(bride_parents, 1, INSTR(bride_parents, '&') - 1)), " +
+        "bride_mother = TRIM(SUBSTR(bride_parents, INSTR(bride_parents, '&') + 1)) " +
+        "WHERE bride_parents LIKE '%&%' AND bride_father = '' AND bride_mother = ''"
+      );
+      await db.execute(
+        "UPDATE orders SET bride_father = bride_parents " +
+        "WHERE bride_parents != '' AND bride_parents NOT LIKE '%&%' AND bride_father = '' AND bride_mother = ''"
+      );
     }
     // buang kolom lama (aman kalau engine tidak mendukung → dibiarkan tak terpakai)
     for (const col of ['venue', 'venue_address', 'maps_link', 'customer_email']) {
@@ -336,7 +372,8 @@ export async function deleteDesign(env, id) {
 
 const ORDER_COLUMNS = `
   id, order_code, design_id, design_name, price,
-  groom_nickname, groom_name, bride_nickname, bride_name, groom_parents, bride_parents,
+  groom_nickname, groom_name, bride_nickname, bride_name,
+  groom_father, groom_mother, bride_father, bride_mother, groom_parents, bride_parents,
   groom_instagram, bride_instagram,
   akad_date, akad_time, akad_time_end, akad_venue, akad_address, akad_maps,
   resepsi_date, resepsi_time, resepsi_time_end, resepsi_venue, resepsi_address, resepsi_maps,
@@ -349,6 +386,7 @@ const ORDER_COLUMNS = `
 const LIST_COLUMNS = `
   id, order_code, design_id, design_name, price,
   groom_nickname, bride_nickname, groom_name, bride_name,
+  groom_father, groom_mother, bride_father, bride_mother, groom_parents, bride_parents,
   akad_date, resepsi_date, ngunduh_date, customer_name, customer_phone,
   status, admin_notes, created_at, updated_at
 `;
@@ -402,7 +440,9 @@ export async function createOrder(env, data) {
       await db.execute(
         `INSERT INTO orders (
           order_code, design_id, design_name, price,
-          groom_nickname, groom_name, bride_nickname, bride_name, groom_parents, bride_parents,
+          groom_nickname, groom_name, bride_nickname, bride_name,
+          groom_father, groom_mother, bride_father, bride_mother,
+          groom_parents, bride_parents,
           groom_instagram, bride_instagram,
           akad_date, akad_time, akad_time_end, akad_venue, akad_address, akad_maps,
           resepsi_date, resepsi_time, resepsi_time_end, resepsi_venue, resepsi_address, resepsi_maps,
@@ -410,14 +450,17 @@ export async function createOrder(env, data) {
           instagram, love_story, gift_items, gift_platform, gift_number, gift_name, gift_info, music_pref,
           customer_name, customer_phone, notes, status
         ) VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, 'baru'
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, 'baru'
         )`,
         [
           code, data.design_id, data.design_name, data.price,
           data.groom_nickname, data.groom_name, data.bride_nickname, data.bride_name,
-          data.groom_parents, data.bride_parents,
+          data.groom_father || '', data.groom_mother || '', data.bride_father || '', data.bride_mother || '',
+          data.groom_parents || '', data.bride_parents || '',
           data.groom_instagram || '', data.bride_instagram || '',
           data.akad_date, data.akad_time, data.akad_time_end || '', data.akad_venue, data.akad_address, data.akad_maps,
           data.resepsi_date, data.resepsi_time, data.resepsi_time_end || '', data.resepsi_venue, data.resepsi_address, data.resepsi_maps,
