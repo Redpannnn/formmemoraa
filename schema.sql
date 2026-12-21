@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS orders (
   gift_number     TEXT NOT NULL DEFAULT '',    -- hadiah ke-1: nomor rekening
   gift_name       TEXT NOT NULL DEFAULT '',    -- hadiah ke-1: nama (a.n.)
   music_pref      TEXT NOT NULL DEFAULT '',
+  -- foto mempelai (revisi Memoraa): JSON array URL dari repo upload GitHub
+  photos          TEXT NOT NULL DEFAULT '',
   -- data pemesan
   customer_name   TEXT NOT NULL DEFAULT '',
   customer_phone  TEXT NOT NULL DEFAULT '',    -- format 62xxxxxxxxxx
