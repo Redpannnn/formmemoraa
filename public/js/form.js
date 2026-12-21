@@ -7,6 +7,7 @@ window.FormView = (function () {
   let submitting = false;
   let catGroups = [];   // [{ cat, list: [desain] }] — urut sesuai kategori Memoraa
   let activeCat = '';   // kategori yang lagi dibuka di navbar (kosong = belum dipilih)
+  let photos = [];      // [{ url, name, preview, uploading }] — foto selesai & lagi diupload
 
   const FIELDS = [
     'groom_nickname', 'groom_name', 'groom_instagram',
@@ -20,6 +21,8 @@ window.FormView = (function () {
   ];
   const EVENTS = ['akad', 'resepsi', 'ngunduh'];
   const MAX_GIFTS = 8;
+  const MAX_PHOTOS = 10;
+  const MAX_PHOTO_MB = 10;
 
   // urutan & label kategori — mengikuti katalog Memoraa (template.memoraa-invitation.my.id)
   const CATEGORY_ORDER = ['adat', 'minimalis', 'ilustrasi', 'luxury', 'photo-series', 'floral'];
@@ -73,6 +76,9 @@ window.FormView = (function () {
     document.getElementById('btn-copy-code').addEventListener('click', () => {
       U.copyText(document.getElementById('success-code').textContent.trim());
     });
+
+    // foto mempelai: upload otomatis begitu file dipilih
+    initPhotos();
 
     addGiftRow(); // baris hadiah pertama
     loadDesigns();
@@ -188,6 +194,97 @@ window.FormView = (function () {
         name: rowEl.querySelector('[name="gift_name"]')?.value.trim() || '',
       }))
       .filter((g) => g.platform || g.number || g.name);
+  }
+
+  // ================= FOTO MEMPELAI (upload ke repo GitHub via /api/upload) =================
+  function initPhotos() {
+    const input = document.getElementById('photo-input');
+    const list = document.getElementById('photo-list');
+    if (!input || !list) return;
+    input.addEventListener('change', () => {
+      [...input.files].forEach((f) => uploadPhoto(f));
+      input.value = ''; // reset biar file yang sama bisa dipilih ulang
+    });
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('.photo-remove');
+      if (!btn) return;
+      const idx = Number(btn.dataset.idx);
+      if (photos[idx]) {
+        if (photos[idx].preview) URL.revokeObjectURL(photos[idx].preview);
+        photos.splice(idx, 1);
+        renderPhotos();
+        updateProgress();
+      }
+    });
+  }
+
+  // nama folder di repo upload: slug dari nama panggilan kedua mempelai (mis. "andi-indi")
+  function photoFolderSlug() {
+    const g = document.getElementById('groom_nickname')?.value || '';
+    const b = document.getElementById('bride_nickname')?.value || '';
+    return [g, b]
+      .map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
+      .filter(Boolean)
+      .join('-')
+      .slice(0, 48);
+  }
+
+  async function uploadPhoto(file) {
+    if (photos.length >= MAX_PHOTOS) {
+      U.toast(`Maksimal ${MAX_PHOTOS} foto ya`, 'err');
+      return;
+    }
+    if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
+      U.toast(`"${file.name}" lebih dari ${MAX_PHOTO_MB}MB — kecilkan dulu ya`, 'err');
+      return;
+    }
+    if (!/^image\/(jpeg|png|webp|gif)$/i.test(file.type)) {
+      U.toast(`"${file.name}" bukan JPG / PNG / WEBP / GIF`, 'err');
+      return;
+    }
+
+    // tampil duluan sebagai "Mengunggah…" biar user lihat statusnya
+    const item = { url: '', name: file.name, preview: URL.createObjectURL(file), uploading: true };
+    photos.push(item);
+    renderPhotos();
+
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', photoFolderSlug());
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || !json.ok) {
+        throw new Error((json && json.error) || `HTTP ${res.status}`);
+      }
+      item.url = json.url;
+      item.uploading = false;
+    } catch (err) {
+      photos = photos.filter((p) => p !== item);
+      URL.revokeObjectURL(item.preview);
+      U.toast(`Gagal upload "${file.name}": ${err.message}`, 'err');
+    } finally {
+      renderPhotos();
+      updateProgress();
+    }
+  }
+
+  function renderPhotos() {
+    const list = document.getElementById('photo-list');
+    if (!list) return;
+    list.innerHTML = photos.map((p, i) => `
+      <div class="photo-card${p.uploading ? ' uploading' : ''}">
+        <img class="photo-thumb" src="${U.esc(p.preview || p.url)}" alt="${U.esc(p.name)}" />
+        ${p.uploading ? '<span class="photo-badge">Mengunggah…</span>' : ''}
+        <button type="button" class="photo-remove" data-idx="${i}" title="Hapus foto ini" aria-label="Hapus foto ini">&times;</button>
+      </div>
+    `).join('');
+  }
+
+  function resetPhotos() {
+    photos.forEach((p) => { if (p.preview) URL.revokeObjectURL(p.preview); });
+    photos = [];
+    renderPhotos();
   }
 
   // ================= DESAIN: NAVBAR KATEGORI =================
@@ -324,8 +421,9 @@ window.FormView = (function () {
     const filled = FIELDS.filter((f) => String(document.getElementById(f)?.value || '').trim()).length
       + (selectedDesign ? 1 : 0)
       + (EVENTS.some((ev) => (document.getElementById(`${ev}_time_end_mode`)?.value || '') !== '') ? 1 : 0)
-      + (collectGifts().length ? 1 : 0);
-    const total = FIELDS.length + 3;
+      + (collectGifts().length ? 1 : 0)
+      + (photos.some((p) => p.url) ? 1 : 0);
+    const total = FIELDS.length + 4;
     bar.style.width = Math.round((filled / total) * 100) + '%';
   }
 
@@ -351,6 +449,8 @@ window.FormView = (function () {
     EVENTS.forEach((ev) => { payload[`${ev}_time_end`] = timeEndPayload(ev); });
     // hadiah pernikahan: array [{platform, number, name}] (boleh lebih dari satu)
     payload.gift_items = collectGifts();
+    // foto mempelai: array URL hasil upload (foto yang masih proses tidak ikut dikirim)
+    payload.photos = photos.filter((p) => p.url).map((p) => p.url);
     return payload;
   }
 
@@ -380,6 +480,10 @@ window.FormView = (function () {
   async function onSubmit(e) {
     e.preventDefault();
     if (submitting) return;
+    if (photos.some((p) => p.uploading)) {
+      U.toast('Tunggu foto selesai diupload dulu ya', 'err');
+      return;
+    }
     clearAllErrors();
     const payload = collectPayload();
     const clientErrors = validateClient(payload);
@@ -438,6 +542,7 @@ window.FormView = (function () {
     document.getElementById('order-form').reset();
     syncAllTimeEndModes();
     resetGifts();
+    resetPhotos();
     document.getElementById('order-form').hidden = false;
     document.querySelector('.hero').hidden = false;
     document.getElementById('success-panel').hidden = true;
