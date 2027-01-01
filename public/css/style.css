@@ -917,3 +917,170 @@ body {
   transition: transform 0.15s ease;
 }
 .photo-grid .photo-cell:hover img { transform: scale(1.04); }
+
+/* ============================================================
+   Revisi 2 form: pilihan jenis (Wedding / Ucapan) + form ucapan
+   ============================================================ */
+
+/* ---------- layar pilihan jenis ---------- */
+.type-choice { padding: 26px 22px 28px; }
+.type-choice-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  text-align: center;
+}
+.type-choice-sub {
+  margin: 0 0 18px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.type-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.type-card {
+  appearance: none;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: #fdfbf8;
+  padding: 22px 18px 18px;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+.type-card:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+.type-card-ucapan:hover { border-color: var(--gold); background: var(--gold-soft); }
+.type-icon {
+  width: 52px; height: 52px;
+  border-radius: 14px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.type-card-ucapan .type-icon { background: var(--gold-soft); color: var(--gold); }
+.type-name { font-weight: 800; font-size: 16.5px; color: var(--ink); }
+.type-desc { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }
+.type-cta { font-weight: 700; font-size: 12.5px; color: var(--primary); margin-top: 4px; }
+.type-card-ucapan .type-cta { color: var(--warn); }
+
+/* ---------- bar label jenis + tombol ganti ---------- */
+.form-type-bar {
+  max-width: 760px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.btn-back-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.btn-back-choice:hover { border-color: var(--primary); color: var(--primary); }
+.form-type-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 999px;
+  padding: 7px 14px;
+}
+.form-type-label-ucapan { color: var(--warn); background: var(--warn-soft); }
+
+/* ---------- form ucapan: penghitung kata ---------- */
+.ucapan-text-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.ucapan-text-meta .field-hint { margin: 0; }
+.word-counter {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+  background: var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.word-counter.good { color: var(--ok); background: var(--ok-soft); }
+
+/* ---------- kartu tema ucapan (emoji) ---------- */
+.design-emoji {
+  font-size: 26px;
+  line-height: 1;
+  padding-bottom: 2px;
+}
+.design-card .design-name { display: block; }
+.design-theme-note {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---------- badge jenis di dashboard ---------- */
+.type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.type-badge.tb-wedding { background: var(--primary-soft); color: var(--primary); }
+.type-badge.tb-ucapan { background: var(--gold-soft); color: var(--warn); }
+
+/* chip jenis di panel analytics */
+.chip.wedding { background: var(--primary-soft); color: var(--primary); }
+.chip.ucapan { background: var(--gold-soft); color: var(--warn); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 640px) {
+  .type-grid { grid-template-columns: 1fr; }
+  .type-card { padding: 18px 16px 15px; }
+}
+
+/* preview isi ucapan di drawer admin */
+.ucapan-preview {
+  margin: 0;
+  padding: 12px 14px;
+  background: #fdfbf8;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
