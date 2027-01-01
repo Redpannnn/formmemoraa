@@ -89,6 +89,7 @@ export function validateOrder(body, design) {
   data.design_id = design.id;
   data.design_name = design.name;
   data.price = Number(design.price) || 0;
+  data.order_type = 'wedding';
 
   // ---------- detail acara: akad / resepsi / ngunduh mantu ----------
   const EVENTS = ['akad', 'resepsi', 'ngunduh'];
@@ -193,8 +194,7 @@ export function validateOrder(body, design) {
  * jadi { father, mother }. Pemisah yang dikenali: "&" atau baris baru.
  * Kalau tidak ada pemisah, seluruh teks dianggap nama bapak.
  */
-function splitParents(raw) {
-  const parts = String(raw || '').split(/[&\n]/).map((s) => s.trim()).filter(Boolean);
+function splitParents(raw) {  const parts = String(raw || '').split(/[&\n]/).map((s) => s.trim()).filter(Boolean);
   return { father: parts[0] || '', mother: parts.slice(1).join(' & ') || '' };
 }
 
@@ -240,4 +240,76 @@ function parseGiftItems(body) {
   const name = cleanStr(body.gift_name, 120);
   if (platform || number || name) return [{ platform, number, name }];
   return [];
+}
+
+// Jenis ucapan yang dikenali (form ucapan digital)
+const OCCASIONS = ['ulang-tahun', 'anniversary', 'wisuda', 'kelahiran', 'lainnya'];
+
+/**
+ * Validasi payload POST /api/orders untuk pesanan UCAPAN (order_type='ucapan').
+ * Disebut router kalau tema (design) yang dipilih bertipe 'ucapan'.
+ *
+ * Field wajib:
+ * - nama panggilan & lengkap pengirim dan penerima
+ * - isi ucapan (teks)
+ * - tema ucapan (design.type === 'ucapan', diverifikasi router)
+ * - nama pemesan + nomor WhatsApp
+ */
+export function validateUcapanOrder(body, design) {
+  const errors = {};
+  const data = {};
+
+  data.sender_nickname = cleanStr(body.sender_nickname, 60);
+  data.sender_name = cleanStr(body.sender_name, 120);
+  if (!data.sender_nickname) errors.sender_nickname = 'Nama panggilan pengirim wajib diisi';
+  if (!data.sender_name) errors.sender_name = 'Nama lengkap pengirim wajib diisi';
+
+  data.recipient_nickname = cleanStr(body.recipient_nickname, 60);
+  data.recipient_name = cleanStr(body.recipient_name, 120);
+  if (!data.recipient_nickname) errors.recipient_nickname = 'Nama panggilan penerima wajib diisi';
+  if (!data.recipient_name) errors.recipient_name = 'Nama lengkap penerima wajib diisi';
+
+  const occasion = cleanStr(body.occasion, 20).toLowerCase();
+  if (occasion && !OCCASIONS.includes(occasion)) {
+    errors.occasion = 'Jenis ucapan tidak valid';
+  }
+  data.occasion = occasion || 'lainnya';
+
+  const text = cleanStr(body.ucapan_text, 2000, { multiline: true });
+  if (!text) errors.ucapan_text = 'Isi ucapan wajib ditulis';
+  else if (text.length < 5) errors.ucapan_text = 'Isi ucapannya terlalu pendek (minimal 5 karakter)';
+  data.ucapan_text = text;
+
+  // tema ucapan sudah diverifikasi router (ada & aktif & bertipe ucapan)
+  data.design_id = design.id;
+  data.design_name = design.name;
+  data.price = Number(design.price) || 0;
+
+  data.customer_name = cleanStr(body.customer_name, 120);
+  if (!data.customer_name) errors.customer_name = 'Nama pemesan wajib diisi';
+
+  const phone = normalizePhone(body.customer_phone);
+  if (!phone) errors.customer_phone = 'Nomor WhatsApp wajib diisi';
+  else if (phone.length < 9 || phone.length > 15 || !phone.startsWith('62')) {
+    errors.customer_phone = 'Nomor WhatsApp tidak valid (contoh: 0812xxxx / 62812xxxx)';
+  }
+  data.customer_phone = phone;
+
+  data.notes = cleanStr(body.notes, 1000, { multiline: true });
+
+  data.order_type = 'ucapan';
+
+  // field wedding dikosongkan supaya baris DB rapi (INSERT memakai semua kolom)
+  data.groom_nickname = ''; data.groom_name = ''; data.bride_nickname = ''; data.bride_name = '';
+  data.groom_father = ''; data.groom_mother = ''; data.bride_father = ''; data.bride_mother = '';
+  data.groom_parents = ''; data.bride_parents = '';
+  data.groom_instagram = ''; data.bride_instagram = ''; data.instagram = '';
+  for (const ev of ['akad', 'resepsi', 'ngunduh']) {
+    data[`${ev}_date`] = ''; data[`${ev}_time`] = ''; data[`${ev}_time_end`] = '';
+    data[`${ev}_venue`] = ''; data[`${ev}_address`] = ''; data[`${ev}_maps`] = '';
+  }
+  data.love_story = ''; data.gift_items = ''; data.gift_platform = ''; data.gift_number = '';
+  data.gift_name = ''; data.gift_info = ''; data.music_pref = ''; data.photos = '';
+
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, data };
 }
