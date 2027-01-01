@@ -154,7 +154,7 @@
       <div class="modal-body">
         <div class="field">
           <label for="track-code">Kode pesanan</label>
-          <input id="track-code" placeholder="mis. UND-260119-A7K2" style="text-transform:uppercase" />
+          <input id="track-code" placeholder="mis. UND-260119-A7K2 / UCP-260101-A7K2" style="text-transform:uppercase" />
         </div>
         <button type="button" class="btn-primary btn-lg" id="btn-track-go">Cari Pesanan</button>
         <div id="track-result"></div>
@@ -186,12 +186,13 @@
   }
 
   function trackResultHtml(order) {
+    const isUcapan = String(order.order_type || 'wedding') === 'ucapan';
     const steps = U.STATUS_ORDER.map((s) => {
       const idx = U.STATUS_ORDER.indexOf(order.status);
       const myIdx = U.STATUS_ORDER.indexOf(s);
       const cls = order.status === 'batal' ? '' : (myIdx < idx ? 'done' : myIdx === idx ? 'current' : '');
       const sub = myIdx === idx
-        ? (order.status === 'selesai' ? 'Undangan siap!' : order.status === 'diproses' ? 'Sedang dikerjakan' : 'Menunggu verifikasi')
+        ? (order.status === 'selesai' ? (isUcapan ? 'Ucapan siap!' : 'Undangan siap!') : order.status === 'diproses' ? 'Sedang dikerjakan' : 'Menunggu verifikasi')
         : '';
       return `<div class="track-step ${cls}">
         <span class="track-dot"></span>
@@ -201,12 +202,15 @@
     const batalNote = order.status === 'batal'
       ? '<p class="field-error" style="margin-top:10px;">Pesanan dibatalkan. Hubungi admin untuk info lebih lanjut.</p>'
       : '';
+    const who = isUcapan
+      ? `Ucapan untuk ${order.recipient_nickname || '-'}${order.sender_nickname ? ` · dari ${order.sender_nickname}` : ''}`
+      : `Pesanan: ${U.esc(U.groomBride(order))}`;
     return `
       <div class="track-steps">${steps}</div>
       ${batalNote}
       <div class="track-meta">
         <span><strong>${U.esc(order.order_code)}</strong> · ${U.esc(order.design_name)}</span>
-        <span>Pesanan: ${U.esc(U.groomBride(order))}</span>
+        <span>${who}</span>
         <span>Dibuat ${U.esc(U.fmtDateTimeWIB(order.created_at))} · Diubah ${U.esc(U.fmtDateTimeWIB(order.updated_at))}</span>
       </div>
       <a class="btn-primary" style="margin-top:14px; width:100%;" target="_blank" rel="noopener"
