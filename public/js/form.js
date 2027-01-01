@@ -1,4 +1,4 @@
-/* Logika form pemesanan (client view). */
+/* Logika form pemesanan (client view) — wedding & ucapan. */
 window.FormView = (function () {
   'use strict';
 
@@ -8,6 +8,13 @@ window.FormView = (function () {
   let catGroups = [];   // [{ cat, list: [desain] }] — urut sesuai kategori Memoraa
   let activeCat = '';   // kategori yang lagi dibuka di navbar (kosong = belum dipilih)
   let photos = [];      // [{ url, name, preview, uploading }] — foto selesai & lagi diupload
+
+  // ===== jenis pesanan: 'choice' (layar pilih) | 'wedding' | 'ucapan' =====
+  let formType = 'choice';
+  // ===== form ucapan =====
+  let ucapanThemes = [];
+  let selectedTheme = null;
+  let ucapanSubmitting = false;
 
   const FIELDS = [
     'groom_nickname', 'groom_name', 'groom_instagram',
@@ -23,6 +30,42 @@ window.FormView = (function () {
   const MAX_GIFTS = 8;
   const MAX_PHOTOS = 10;
   const MAX_PHOTO_MB = 10;
+
+  // field form ucapan: key payload → id elemen (id pemesan diprefix biar unik)
+  const UCAPAN_FIELDS = {
+    occasion: 'occasion',
+    sender_nickname: 'sender_nickname',
+    sender_name: 'sender_name',
+    recipient_nickname: 'recipient_nickname',
+    recipient_name: 'recipient_name',
+    ucapan_text: 'ucapan_text',
+    customer_name: 'ucapan_customer_name',
+    customer_phone: 'ucapan_customer_phone',
+    notes: 'ucapan_notes',
+  };
+  const UCAPAN_REQUIRED = [
+    'occasion', 'sender_nickname', 'sender_name',
+    'recipient_nickname', 'recipient_name', 'ucapan_text',
+    'customer_name', 'customer_phone',
+  ];
+  const OCCASION_LABELS = {
+    'ulang-tahun': 'Ulang Tahun',
+    anniversary: 'Anniversary',
+    wisuda: 'Wisuda',
+    kelahiran: 'Kelahiran Bayi',
+    lainnya: 'Lainnya',
+  };
+  // emoji tema ucapan: dicocokkan dari slug id; tema custom → 🎁
+  function themeEmoji(id) {
+    const s = String(id || '').toLowerCase();
+    if (s.includes('kucing')) return '🐱';
+    if (s.includes('mekar')) return '🌸';
+    if (s.includes('matcha')) return '🍵';
+    if (s.includes('bunga') || s.includes('floral')) return '🌺';
+    if (s.includes('bulan') || s.includes('moon')) return '🌙';
+    if (s.includes('bintang') || s.includes('star')) return '⭐';
+    return '🎁';
+  }
 
   // urutan & label kategori — mengikuti katalog Memoraa (template.memoraa-invitation.my.id)
   const CATEGORY_ORDER = ['adat', 'minimalis', 'ilustrasi', 'luxury', 'photo-series', 'floral'];
@@ -43,6 +86,70 @@ window.FormView = (function () {
   }
 
   function init() {
+    initChoice();
+    initWeddingForm();
+    initUcapanForm();
+
+    // teks hero ngikutin jenis yang aktif (config:updated dipancarkan setelah applyConfig app.js)
+    document.addEventListener('config:updated', () => applyTypeText());
+  }
+
+  // ================= PILIH JENIS (WEDDING / UCAPAN) =================
+  function initChoice() {
+    document.querySelectorAll('#type-choice .type-card').forEach((card) => {
+      card.addEventListener('click', () => showType(card.dataset.type));
+    });
+    document.getElementById('btn-back-wedding').addEventListener('click', backToChoice);
+    document.getElementById('btn-back-ucapan').addEventListener('click', backToChoice);
+
+    // deep-link: /?type=ucapan (atau ?type=wedding) → langsung buka formnya
+    const params = new URLSearchParams(location.search);
+    const t = (params.get('type') || '').toLowerCase();
+    if (t === 'ucapan' || t === 'wedding') showType(t);
+    else applyTypeText();
+  }
+
+  function showType(type) {
+    if (type !== 'wedding' && type !== 'ucapan') return;
+    formType = type;
+    document.getElementById('type-choice').hidden = true;
+    document.getElementById('form-wedding-wrap').hidden = type !== 'wedding';
+    document.getElementById('form-ucapan-wrap').hidden = type !== 'ucapan';
+    applyTypeText();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (type === 'wedding') updateProgress();
+    else updateUcapanProgress();
+  }
+
+  function backToChoice() {
+    formType = 'choice';
+    document.getElementById('type-choice').hidden = false;
+    document.getElementById('form-wedding-wrap').hidden = true;
+    document.getElementById('form-ucapan-wrap').hidden = true;
+    applyTypeText();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // teks hero & badge ngikutin jenis yang lagi aktif
+  function applyTypeText() {
+    const badge = document.getElementById('hero-badge');
+    const heroText = document.getElementById('hero-text');
+    if (!badge || !heroText) return;
+    if (formType === 'ucapan') {
+      badge.textContent = 'Ucapan Digital';
+      heroText.textContent = 'Isi data ucapan dengan lengkap ya. Ucapan digitalmu akan kami siapkan maksimal 1x24 jam setelah data diverifikasi.';
+    } else if (formType === 'wedding') {
+      badge.textContent = 'Undangan Digital · Wedding';
+      const cfgText = String(U.config.hero_text || '').trim();
+      heroText.textContent = cfgText || 'Isi data dengan lengkap ya. Undangan digitalmu akan kami siapkan maksimal 1x24 jam setelah data diverifikasi.';
+    } else {
+      badge.textContent = 'Undangan & Ucapan Digital';
+      heroText.textContent = 'Pilih jenis pesanan di bawah — undangan wedding atau ucapan digital. Pesanan siap maksimal 1x24 jam setelah data diverifikasi.';
+    }
+  }
+
+  // ================= FORM WEDDING (logika lama, dipindah) =================
+  function initWeddingForm() {
     const form = document.getElementById('order-form');
     form.addEventListener('submit', onSubmit);
 
@@ -526,13 +633,18 @@ window.FormView = (function () {
     }
   }
 
-  function showSuccess(code) {
+  function showSuccess(code, type = 'wedding') {
     document.getElementById('order-form').hidden = true;
+    document.getElementById('form-wedding-wrap').hidden = true;
+    document.getElementById('form-ucapan-wrap').hidden = true;
+    document.getElementById('type-choice').hidden = true;
     document.querySelector('.hero').hidden = true;
     const panel = document.getElementById('success-panel');
     document.getElementById('success-code').textContent = code;
-    const wa = U.waLink(U.config.wa_number,
-      `Halo! Saya baru saja mengisi form pemesanan undangan Memoraa dengan kode ${code}. Mohon dicek ya, terima kasih!`);
+    const msg = type === 'ucapan'
+      ? `Halo! Saya baru saja mengisi form pemesanan ucapan digital Memoraa dengan kode ${code}. Mohon dicek ya, terima kasih!`
+      : `Halo! Saya baru saja mengisi form pemesanan undangan Memoraa dengan kode ${code}. Mohon dicek ya, terima kasih!`;
+    const wa = U.waLink(U.config.wa_number, msg);
     document.getElementById('btn-wa-confirm').href = wa;
     panel.hidden = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -543,9 +655,9 @@ window.FormView = (function () {
     syncAllTimeEndModes();
     resetGifts();
     resetPhotos();
-    document.getElementById('order-form').hidden = false;
-    document.querySelector('.hero').hidden = false;
+    resetUcapanForm();
     document.getElementById('success-panel').hidden = true;
+    document.querySelector('.hero').hidden = false;
     selectedDesign = null;
     activeCat = '';
     document.querySelectorAll('.design-card.selected').forEach((c) => c.classList.remove('selected'));
@@ -557,8 +669,195 @@ window.FormView = (function () {
     if (panel) panel.innerHTML = '<p class="cat-hint">Pilih kategori desain di atas dulu ya — nanti semua desain dalam kategori itu muncul di sini.</p>';
     updateSelectedNote();
     clearAllErrors();
-    updateProgress();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    backToChoice(); // balik ke layar pilih jenis biar user bisa pilih lagi
+  }
+
+  // ====================================================================
+  // ===================== FORM UCAPAN (2 form) =========================
+  // ====================================================================
+
+  function initUcapanForm() {
+    const form = document.getElementById('ucapan-form');
+    form.addEventListener('submit', onUcapanSubmit);
+
+    // id elemen ucapan = key error-nya sendiri (tanpa bentrok dengan form wedding)
+    form.addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el.matches || !el.matches('input, textarea, select')) return;
+      if (el.id) clearFieldError(el.id);
+      if (el.id === 'ucapan_text') updateUcapanWordCount();
+      updateUcapanProgress();
+    });
+
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      U.copyText(document.getElementById('success-code').textContent.trim());
+    });
+
+    loadUcapanThemes();
+    updateUcapanWordCount();
+  }
+
+  // ---------- tema ucapan (designs type=ucapan) ----------
+  async function loadUcapanThemes() {
+    const wrap = document.getElementById('ucapan-theme-options');
+    try {
+      const data = await U.api('/api/designs?type=ucapan');
+      ucapanThemes = data.designs || [];
+      if (!ucapanThemes.length) {
+        wrap.innerHTML = '<p class="loading-note">Belum ada tema ucapan tersedia — hubungi admin ya.</p>';
+        return;
+      }
+      wrap.innerHTML = `
+        <p class="design-theme-note">Pilih satu tema kejutan — nanti ucapanmu ditampilkan dengan tema itu.</p>
+        <div class="design-grid">
+          ${ucapanThemes.map((d) => `
+            <label class="design-card" data-id="${U.esc(d.id)}">
+              <input type="radio" name="ucapan_design" value="${U.esc(d.id)}" />
+              <span class="design-emoji" aria-hidden="true">${themeEmoji(d.id)}</span>
+              <span class="design-check">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              </span>
+              <span class="design-name">${U.esc(d.name)}</span>
+              <span class="design-price">${U.fmtRp(d.price)}</span>
+            </label>
+          `).join('')}
+        </div>
+      `;
+      wrap.querySelectorAll('.design-card').forEach((card) => {
+        card.addEventListener('click', () => selectTheme(card.dataset.id));
+      });
+      updateUcapanProgress();
+    } catch (err) {
+      wrap.innerHTML = `<p class="loading-note">Gagal memuat tema (${U.esc(err.message)}). Coba refresh.</p>`;
+    }
+  }
+
+  function selectTheme(id) {
+    selectedTheme = id;
+    document.querySelectorAll('#ucapan-theme-options .design-card').forEach((card) => {
+      const on = card.dataset.id === id;
+      card.classList.toggle('selected', on);
+      card.querySelector('input').checked = on;
+    });
+    clearFieldError('ucapan_design');
+    updateUcapanProgress();
+  }
+
+  // ---------- penghitung kata isi ucapan ----------
+  function updateUcapanWordCount() {
+    const el = document.getElementById('ucapan-word-count');
+    if (!el) return;
+    const words = String(document.getElementById('ucapan_text')?.value || '').trim()
+      .split(/\s+/).filter(Boolean).length;
+    el.textContent = `${words} kata`;
+    el.classList.toggle('good', words >= 40 && words <= 150);
+  }
+
+  function updateUcapanProgress() {
+    const bar = document.querySelector('#ucapan-progress .bar');
+    if (!bar) return;
+    const filled = Object.values(UCAPAN_FIELDS)
+      .filter((id) => String(document.getElementById(id)?.value || '').trim()).length
+      + (selectedTheme ? 1 : 0);
+    const total = Object.keys(UCAPAN_FIELDS).length + 1;
+    bar.style.width = Math.round((filled / total) * 100) + '%';
+  }
+
+  // ---------- validasi & submit ucapan ----------
+  // key error server (customer_name, design_id, dst.) → slot error milik form ucapan
+  const UCAPAN_ERROR_KEY = {
+    design_id: 'ucapan_design',
+    customer_name: 'ucapan_customer_name',
+    customer_phone: 'ucapan_customer_phone',
+    notes: 'ucapan_notes',
+  };
+
+  function setUcapanError(name, msg) {
+    const key = UCAPAN_ERROR_KEY[name] || name;
+    const p = document.querySelector(`#form-ucapan-wrap [data-error-for="${key}"]`);
+    if (p) p.textContent = msg || '';
+    const elId = key === 'ucapan_design' ? 'ucapan-theme-options' : key;
+    const el = document.getElementById(elId);
+    if (el && el.closest) el.closest('.field')?.classList.toggle('invalid', !!msg);
+  }
+
+  function validateUcapanClient(payload) {
+    const errors = {};
+    for (const f of UCAPAN_REQUIRED) {
+      if (!payload[f]) errors[f] = 'Wajib diisi';
+    }
+    if (payload.ucapan_text && payload.ucapan_text.length < 5) {
+      errors.ucapan_text = 'Isi ucapannya terlalu pendek (minimal 5 karakter)';
+    }
+    if (!selectedTheme) errors.design_id = 'Pilih salah satu tema ucapan dulu ya';
+    return errors;
+  }
+
+  async function onUcapanSubmit(e) {
+    e.preventDefault();
+    if (ucapanSubmitting) return;
+    clearAllErrors();
+    const payload = {};
+    Object.entries(UCAPAN_FIELDS).forEach(([key, id]) => {
+      payload[key] = document.getElementById(id)?.value?.trim() || '';
+    });
+    payload.design_id = selectedTheme || '';
+
+    const clientErrors = validateUcapanClient(payload);
+    if (Object.keys(clientErrors).length) {
+      Object.entries(clientErrors).forEach(([k, v]) => setUcapanError(k, v));
+      const first = Object.keys(clientErrors)[0];
+      const key = UCAPAN_ERROR_KEY[first] || first;
+      const elId = key === 'ucapan_design' ? 'ucapan-theme-options' : (UCAPAN_FIELDS[first] || key);
+      document.getElementById(elId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      U.toast('Lengkapi data yang ditandai merah dulu ya', 'err');
+      return;
+    }
+
+    ucapanSubmitting = true;
+    const btn = document.getElementById('btn-ucapan-submit');
+    const label = document.getElementById('btn-ucapan-submit-label');
+    label.textContent = 'Mengirim…';
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (json && json.errors) {
+          Object.entries(json.errors).forEach(([k, v]) => setUcapanError(k, v));
+          const first = Object.keys(json.errors)[0];
+          const key = UCAPAN_ERROR_KEY[first] || first;
+          const elId = key === 'ucapan_design' ? 'ucapan-theme-options' : (UCAPAN_FIELDS[first] || key);
+          document.getElementById(elId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        U.toast((json && json.error) || 'Gagal mengirim pesanan', 'err');
+        return;
+      }
+      resetUcapanForm(false);
+      showSuccess(json.order_code, 'ucapan');
+    } catch (err) {
+      U.toast('Koneksi bermasalah. Coba lagi ya.', 'err');
+    } finally {
+      ucapanSubmitting = false;
+      btn.disabled = false;
+      label.textContent = 'Kirim Pesanan Ucapan';
+    }
+  }
+
+  /** Kosongkan form ucapan. resetValues=false → field dibiarkan (dipakai sebelum pindah ke panel sukses). */
+  function resetUcapanForm(resetValues = true) {
+    if (resetValues) {
+      document.getElementById('ucapan-form').reset();
+      selectedTheme = null;
+      document.querySelectorAll('#ucapan-theme-options .design-card.selected').forEach((c) => c.classList.remove('selected'));
+      document.querySelectorAll('#ucapan-theme-options .design-card input').forEach((i) => { i.checked = false; });
+    }
+    updateUcapanWordCount();
+    updateUcapanProgress();
   }
 
   return { init, resetForm };
