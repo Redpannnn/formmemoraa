@@ -9,11 +9,11 @@
 
 import {
   ensureSchema,
-  listDesigns, getDesign, createDesign, updateDesign, deleteDesign, ORDER_STATUSES,
+  listDesigns, getDesign, createDesign, updateDesign, deleteDesign, ORDER_STATUSES, ORDER_TYPES,
   listOrders, getOrder, getOrderByCode, createOrder, updateOrder, deleteOrder,
   getStats, getSettings, putSettings,
 } from './db.js';
-import { validateOrder } from './validate.js';
+import { validateOrder, validateUcapanOrder } from './validate.js';
 import { uploadPhotoToGitHub, allowedPhotoType, slugifyFolder } from './github.js';
 import {
   json, apiError, timingSafeEqual,
@@ -63,7 +63,9 @@ export async function handleApi(request, env) {
   if (seg[0] === 'designs') {
     if (method === 'GET' && seg.length === 1) {
       const admin = await verifySession(request, env);
-      const designs = await listDesigns(env, { activeOnly: !admin });
+      // ?type=ucapan / ?type=wedding — filter jenis desain (dipakai form ucapan & manager)
+      const type = String(url.searchParams.get('type') || '').toLowerCase();
+      const designs = await listDesigns(env, { activeOnly: !admin, type });
       return json({ ok: true, designs });
     }
     if (method === 'POST' && seg.length === 1) {
@@ -74,10 +76,12 @@ export async function handleApi(request, env) {
       if (!name) return apiError('Nama desain wajib diisi', 400);
       const price = Math.max(0, Math.round(Number(body.price) || 0));
       const category = String(body.category || '').trim().toLowerCase().replace(/\s+/g, '-').slice(0, 40);
+      const type = ORDER_TYPES.includes(body.type) ? body.type : 'wedding';
       const design = await createDesign(env, {
         name, price,
         description: String(body.description || '').slice(0, 300),
         category,
+        type,
         is_active: body.is_active === undefined ? true : !!body.is_active,
       });
       return json({ ok: true, design }, 201);
@@ -90,6 +94,7 @@ export async function handleApi(request, env) {
         const body = await readJsonBody(request);
         const patch = {};
         if (body.name !== undefined) patch.name = String(body.name).trim().slice(0, 120);
+        if (body.type !== undefined && ORDER_TYPES.includes(body.type)) patch.type = body.type;
         if (body.category !== undefined) patch.category = String(body.category).trim().toLowerCase().replace(/\s+/g, '-').slice(0, 40);
         if (body.price !== undefined) patch.price = Math.max(0, Math.round(Number(body.price) || 0));
         if (body.description !== undefined) patch.description = String(body.description).slice(0, 300);
@@ -109,14 +114,16 @@ export async function handleApi(request, env) {
   }
 
   if (seg[0] === 'orders') {
-    // Submit pesanan baru (public)
+    // Submit pesanan baru (public) — wedding & ucapan masuk endpoint yang sama,
+    // validasi & struktur datanya dibedakan dari tipe desain yang dipilih.
     if (method === 'POST' && seg.length === 1) {
       const body = await readJsonBody(request);
       const design = await getDesign(env, String(body.design_id || '').trim());
       if (!design || !design.is_active) {
-        return apiError('Desain undangan tidak ditemukan / tidak aktif', 400, { field: 'design_id' });
+        return apiError('Desain / tema tidak ditemukan / tidak aktif', 400, { field: 'design_id' });
       }
-      const result = validateOrder(body, design);
+      const isUcapan = String(design.type || 'wedding') === 'ucapan';
+      const result = isUcapan ? validateUcapanOrder(body, design) : validateOrder(body, design);
       if (!result.ok) {
         return json({ ok: false, error: 'Ada data yang belum benar', errors: result.errors }, 400);
       }
@@ -128,22 +135,27 @@ export async function handleApi(request, env) {
     if (method === 'POST' && seg[1] === 'track' && seg.length === 2) {
       const body = await readJsonBody(request);
       const code = String(body.code || '').trim().toUpperCase();
-      if (!/^UND-\d{6}-[A-Z0-9]{4}$/.test(code)) {
-        return apiError('Format kode pesanan tidak valid (contoh: UND-260119-A7K2)', 400);
+      if (!/^(UND|UCP)-\d{6}-[A-Z0-9]{4}$/.test(code)) {
+        return apiError('Format kode pesanan tidak valid (contoh: UND-260119-A7K2 atau UCP-260119-A7K2)', 400);
       }
       const order = await getOrderByCode(env, code);
       if (!order) return apiError('Kode pesanan tidak ditemukan. Cek lagi ya, atau hubungi admin.', 404);
+      const isUcapan = String(order.order_type || 'wedding') === 'ucapan';
       return json({
         ok: true,
         order: {
           order_code: order.order_code,
+          order_type: order.order_type || 'wedding',
           groom_nickname: order.groom_nickname,
           bride_nickname: order.bride_nickname,
+          sender_nickname: order.sender_nickname || '',
+          recipient_nickname: order.recipient_nickname || '',
           design_name: order.design_name,
           status: order.status,
           created_at: order.created_at,
           updated_at: order.updated_at,
         },
+        _isUcapan: isUcapan,
       });
     }
 
@@ -155,8 +167,9 @@ export async function handleApi(request, env) {
       const q = url.searchParams.get('q') || '';
       const status = url.searchParams.get('status') || '';
       const design = url.searchParams.get('design') || '';
+      const type = String(url.searchParams.get('type') || '').toLowerCase();
       const limit = url.searchParams.get('limit') || 500;
-      const orders = await listOrders(env, { q, status, design, limit });
+      const orders = await listOrders(env, { q, status, design, type, limit });
       return json({ ok: true, orders });
     }
 
