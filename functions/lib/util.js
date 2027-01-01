@@ -76,11 +76,11 @@ export function randomCode(length) {
   return out;
 }
 
-/** Kode order: UND-<YYMMDD WIB>-<4 char> */
-export function generateOrderCode() {
+/** Kode order: <prefix>-<YYMMDD WIB>-<4 char> — prefix: UND (wedding) / UCP (ucapan) */
+export function generateOrderCode(prefix = 'UND') {
   const now = new Date(Date.now() + 7 * 3600 * 1000); // WIB
   const y = String(now.getUTCFullYear()).slice(2);
   const m = String(now.getUTCMonth() + 1).padStart(2, '0');
   const d = String(now.getUTCDate()).padStart(2, '0');
-  return `UND-${y}${m}${d}-${randomCode(4)}`;
+  return `${prefix}-${y}${m}${d}-${randomCode(4)}`;
 }
