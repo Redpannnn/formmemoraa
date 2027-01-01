@@ -34,17 +34,53 @@
   <!-- ======================= VIEW: FORM (CLIENT) ======================= -->
   <main class="view" id="view-form">
     <section class="hero">
-      <span class="hero-badge">Undangan Digital</span>
+      <span class="hero-badge" id="hero-badge">Undangan &amp; Ucapan Digital</span>
       <h1 class="hero-title" id="hero-title">Form Pemesanan Undangan Memoraa</h1>
       <p class="hero-text" id="hero-text">
-        Isi data dengan lengkap ya. Undangan digitalmu akan kami siapkan maksimal 1x24 jam setelah data diverifikasi.
+        Isi data dengan lengkap ya. Pesananmu akan kami siapkan maksimal 1x24 jam setelah data diverifikasi.
       </p>
       <button type="button" class="link-track" id="btn-track">
         Sudah punya kode pesanan? Cek status pesananmu di sini
       </button>
     </section>
 
-    <form class="form-card" id="order-form" novalidate autocomplete="off">
+    <!-- ======== PILIH JENIS PESANAN ======== -->
+    <section class="form-card type-choice" id="type-choice">
+      <h2 class="type-choice-title">Mau pesan yang mana?</h2>
+      <p class="type-choice-sub">Pilih salah satu dulu — nanti kamu diarahkan ke formulirnya.</p>
+      <div class="type-grid">
+        <button type="button" class="type-card" data-type="wedding">
+          <span class="type-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M12 21c-5.2-3.8-9-7.4-9-11.6A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9 3.4C21 13.6 17.2 17.2 12 21z"/></svg>
+          </span>
+          <span class="type-name">Undangan Wedding</span>
+          <span class="type-desc">Undangan digital pernikahan: mempelai, akad, resepsi, galeri foto &amp; lainnya.</span>
+          <span class="type-cta">Isi form wedding &rarr;</span>
+        </button>
+        <button type="button" class="type-card type-card-ucapan" data-type="ucapan">
+          <span class="type-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M4 4h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><circle cx="9" cy="10.5" r="1" fill="#fff"/><circle cx="13" cy="10.5" r="1" fill="#fff"/><circle cx="17" cy="10.5" r="1" fill="#fff"/></svg>
+          </span>
+          <span class="type-name">Ucapan Digital</span>
+          <span class="type-desc">Ucapan ulang tahun, anniversary, wisuda &amp; lainnya dengan tema kejutan yang manis.</span>
+          <span class="type-cta">Isi form ucapan &rarr;</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ======== FORM WEDDING ======== -->
+    <div id="form-wedding-wrap" hidden>
+      <div class="form-type-bar">
+        <button type="button" class="btn-back-choice" id="btn-back-wedding">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          Ganti jenis pesanan
+        </button>
+        <span class="form-type-label">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 21c-5.2-3.8-9-7.4-9-11.6A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 9 3.4C21 13.6 17.2 17.2 12 21z"/></svg>
+          Form Pemesanan Undangan Wedding
+        </span>
+      </div>
+      <form class="form-card" id="order-form" novalidate autocomplete="off">
       <div class="form-progress" id="form-progress" aria-hidden="true"></div>
 
       <!-- 1. Data Mempelai -->
@@ -352,6 +388,118 @@
         </p>
       </div>
     </form>
+    </div>
+
+    <!-- ======== FORM UCAPAN (ulang tahun, anniversary, dll) ======== -->
+    <div id="form-ucapan-wrap" hidden>
+      <div class="form-type-bar">
+        <button type="button" class="btn-back-choice" id="btn-back-ucapan">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          Ganti jenis pesanan
+        </button>
+        <span class="form-type-label form-type-label-ucapan">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M4 4h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg>
+          Form Pemesanan Ucapan Digital
+        </span>
+      </div>
+      <form class="form-card" id="ucapan-form" novalidate autocomplete="off">
+        <div class="form-progress" id="ucapan-progress" aria-hidden="true"></div>
+
+        <!-- 1. Jenis ucapan & nama pengirim/penerima -->
+        <fieldset class="form-section">
+          <legend class="section-title"><span class="section-num">1</span> Ucapan Untuk Siapa?</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="occasion">Jenis ucapan <em>*</em></label>
+              <select id="occasion" name="occasion" required>
+                <option value="">Pilih jenis ucapan…</option>
+                <option value="ulang-tahun">Ulang Tahun</option>
+                <option value="anniversary">Anniversary</option>
+                <option value="wisuda">Wisuda</option>
+                <option value="kelahiran">Kelahiran Bayi</option>
+                <option value="lainnya">Lainnya</option>
+              </select>
+              <p class="field-error" data-error-for="occasion"></p>
+            </div>
+            <div class="field">
+              <label for="recipient_nickname">Nama panggilan penerima <em>*</em></label>
+              <input id="recipient_nickname" name="recipient_nickname" type="text" maxlength="60" placeholder="mis. Salsa" required />
+              <p class="field-error" data-error-for="recipient_nickname"></p>
+            </div>
+            <div class="field">
+              <label for="recipient_name">Nama lengkap penerima <em>*</em></label>
+              <input id="recipient_name" name="recipient_name" type="text" maxlength="120" placeholder="mis. Salsabila Rahma Putri" required />
+              <p class="field-error" data-error-for="recipient_name"></p>
+            </div>
+            <div class="field">
+              <label for="sender_nickname">Nama panggilan pengirim <em>*</em></label>
+              <input id="sender_nickname" name="sender_nickname" type="text" maxlength="60" placeholder="mis. Dinda (nama kamu / pengirim ucapan)" required />
+              <p class="field-error" data-error-for="sender_nickname"></p>
+            </div>
+            <div class="field">
+              <label for="sender_name">Nama lengkap pengirim <em>*</em></label>
+              <input id="sender_name" name="sender_name" type="text" maxlength="120" placeholder="mis. Dinda Ayu Permata" required />
+              <p class="field-error" data-error-for="sender_name"></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- 2. Pilih tema ucapan -->
+        <fieldset class="form-section">
+          <legend class="section-title"><span class="section-num">2</span> Pilih Tema Ucapan</legend>
+          <div class="design-groups" id="ucapan-theme-options" role="radiogroup" aria-label="Pilihan tema ucapan">
+            <p class="loading-note">Memuat pilihan tema…</p>
+          </div>
+          <p class="field-error" data-error-for="ucapan_design"></p>
+        </fieldset>
+
+        <!-- 3. Isi ucapan -->
+        <fieldset class="form-section">
+          <legend class="section-title"><span class="section-num">3</span> Isi Ucapan</legend>
+          <div class="field">
+            <label for="ucapan_text">Tulis ucapanmu <em>*</em></label>
+            <textarea id="ucapan_text" name="ucapan_text" rows="6" maxlength="2000" placeholder="Tulis ucapan sesuai jenisnya — buat ulang tahun, anniversary, wisuda, dll. Nanti disesuaikan dengan tema yang kamu pilih."></textarea>
+            <div class="ucapan-text-meta">
+              <p class="field-hint" id="ucapan-word-hint">Saran sekitar 40–150 kata biar pas ditampilkan di tema.</p>
+              <span class="word-counter" id="ucapan-word-count">0 kata</span>
+            </div>
+            <p class="field-error" data-error-for="ucapan_text"></p>
+          </div>
+        </fieldset>
+
+        <!-- 4. Data Pemesan -->
+        <fieldset class="form-section">
+          <legend class="section-title"><span class="section-num">4</span> Data Pemesan</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ucapan_customer_name">Nama pemesan <em>*</em></label>
+              <input id="ucapan_customer_name" name="customer_name" type="text" maxlength="120" placeholder="Nama kamu / keluarga" required />
+              <p class="field-error" data-error-for="ucapan_customer_name"></p>
+            </div>
+            <div class="field">
+              <label for="ucapan_customer_phone">Nomor WhatsApp <em>*</em></label>
+              <input id="ucapan_customer_phone" name="customer_phone" type="tel" inputmode="tel" maxlength="20" placeholder="mis. 0812-3456-7890" required />
+              <p class="field-error" data-error-for="ucapan_customer_phone"></p>
+            </div>
+            <div class="field span-2">
+              <label for="ucapan_notes">Catatan tambahan (opsional)</label>
+              <textarea id="ucapan_notes" name="notes" rows="3" maxlength="1000" placeholder="Request khusus: nama panggilan yang tampil, warna favorit, dsb."></textarea>
+              <p class="field-error" data-error-for="ucapan_notes"></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="submit-row">
+          <button type="submit" class="btn-primary btn-lg" id="btn-ucapan-submit">
+            <span id="btn-ucapan-submit-label">Kirim Pesanan Ucapan</span>
+          </button>
+          <p class="form-note">
+            Setelah form dikirim, kamu bakal dapat <strong>kode pesanan</strong> (contoh: UCP-260101-A7K2)
+            buat cek status. Tim kami juga bakal hubungi kamu via WhatsApp.
+          </p>
+        </div>
+      </form>
+    </div>
 
     <!-- Success panel -->
     <section class="form-card success-card" id="success-panel" hidden>
@@ -424,6 +572,11 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="search" id="search-orders" placeholder="Cari kode / nama / nomor WA…" />
           </div>
+          <select id="filter-type">
+            <option value="">Semua jenis</option>
+            <option value="wedding">Wedding</option>
+            <option value="ucapan">Ucapan</option>
+          </select>
           <select id="filter-design">
             <option value="">Semua desain</option>
           </select>
@@ -441,7 +594,8 @@
           <thead>
             <tr>
               <th>Kode</th>
-              <th>Mempelai</th>
+              <th>Jenis</th>
+              <th>Mempelai / Penerima</th>
               <th>Desain</th>
               <th>Tgl Acara</th>
               <th>Harga</th>
@@ -450,7 +604,7 @@
             </tr>
           </thead>
           <tbody id="orders-body">
-            <tr><td colspan="7" class="loading-note">Memuat…</td></tr>
+            <tr><td colspan="8" class="loading-note">Memuat…</td></tr>
           </tbody>
         </table>
       </div>
