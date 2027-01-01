@@ -6,6 +6,9 @@
 import { createClient, rowsAsObjects } from './libsql.js';
 import { generateOrderCode } from './util.js';
 
+// Jenis pesanan: 'wedding' (undangan pernikahan) | 'ucapan' (ucapan ulang tahun, anniversary, dll)
+export const ORDER_TYPES = ['wedding', 'ucapan'];
+
 let cached = null;
 let ensurePromise = null;
 
@@ -42,6 +45,7 @@ const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS designs (
   id           TEXT PRIMARY KEY,
   name         TEXT NOT NULL,
+  type         TEXT NOT NULL DEFAULT 'wedding',  -- wedding | ucapan
   category     TEXT NOT NULL DEFAULT '',
   price        INTEGER NOT NULL DEFAULT 0,
   description  TEXT NOT NULL DEFAULT '',
@@ -52,6 +56,7 @@ CREATE TABLE IF NOT EXISTS designs (
 CREATE TABLE IF NOT EXISTS orders (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   order_code      TEXT NOT NULL UNIQUE,
+  order_type      TEXT NOT NULL DEFAULT 'wedding',  -- wedding | ucapan
   design_id       TEXT NOT NULL DEFAULT '',
   design_name     TEXT NOT NULL DEFAULT '',
   price           INTEGER NOT NULL DEFAULT 0,
@@ -92,6 +97,13 @@ CREATE TABLE IF NOT EXISTS orders (
   ngunduh_maps    TEXT NOT NULL DEFAULT '',
   instagram       TEXT NOT NULL DEFAULT '',
   love_story      TEXT NOT NULL DEFAULT '',
+  -- pesanan ucapan (order_type='ucapan'): pengirim & penerima + isi ucapan
+  occasion        TEXT NOT NULL DEFAULT '',        -- ulang-tahun|anniversary|wisuda|kelahiran|lainnya
+  sender_nickname TEXT NOT NULL DEFAULT '',
+  sender_name     TEXT NOT NULL DEFAULT '',
+  recipient_nickname TEXT NOT NULL DEFAULT '',
+  recipient_name  TEXT NOT NULL DEFAULT '',
+  ucapan_text     TEXT NOT NULL DEFAULT '',
   gift_info       TEXT NOT NULL DEFAULT '',
   gift_items      TEXT NOT NULL DEFAULT '',
   gift_platform   TEXT NOT NULL DEFAULT '',
@@ -135,11 +147,14 @@ async function tableColumns(db, table) {
  * Semua langkah aman dijalankan berulang (idempoten).
  */
 async function migrateExisting(db) {
-  // --- designs.category ---
+  // --- designs: type (wedding|ucapan) + category ---
   try {
     const dCols = await tableColumns(db, 'designs');
     if (dCols.length && !dCols.includes('category')) {
       await db.execute("ALTER TABLE designs ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+    }
+    if (dCols.length && !dCols.includes('type')) {
+      await db.execute("ALTER TABLE designs ADD COLUMN type TEXT NOT NULL DEFAULT 'wedding'");
     }
   } catch { /* tabel belum ada → dibuat oleh SCHEMA_SQL */ }
 
@@ -148,6 +163,14 @@ async function migrateExisting(db) {
     const oCols = await tableColumns(db, 'orders');
     if (!oCols.length) return;
     const additions = [
+      // revisi 2 form (wedding + ucapan)
+      ['order_type', "TEXT NOT NULL DEFAULT 'wedding'"],
+      ['occasion', "TEXT NOT NULL DEFAULT ''"],
+      ['sender_nickname', "TEXT NOT NULL DEFAULT ''"],
+      ['sender_name', "TEXT NOT NULL DEFAULT ''"],
+      ['recipient_nickname', "TEXT NOT NULL DEFAULT ''"],
+      ['recipient_name', "TEXT NOT NULL DEFAULT ''"],
+      ['ucapan_text', "TEXT NOT NULL DEFAULT ''"],
       ['akad_venue', "TEXT NOT NULL DEFAULT ''"],
       ['akad_address', "TEXT NOT NULL DEFAULT ''"],
       ['akad_maps', "TEXT NOT NULL DEFAULT ''"],
@@ -276,7 +299,14 @@ const DEFAULT_DESIGNS = [
 // Desain default lama (sebelum revisi Memoraa) — dibersihkan saat migrasi seed v2.
 const OLD_DEFAULT_IDS = ['luxe-gold-floral', 'rustic-botanical', 'modern-minimalis', 'javanese-heritage', 'islamic-elegant'];
 
-const SEED_VERSION = 2;
+// Tema ucapan default (revisi 2 form) — bisa dikelola dari dashboard "Kelola Desain".
+const DEFAULT_UCAPAN_DESIGNS = [
+  { id: 'ucapan-kejutan-kucing', name: 'Kejutan Kucing', price: 20000, sort_order: 101 },
+  { id: 'ucapan-taman-mekar',    name: 'Taman Mekar',    price: 20000, sort_order: 102 },
+  { id: 'ucapan-kado-matcha',    name: 'Kado Matcha',    price: 20000, sort_order: 103 },
+];
+
+const SEED_VERSION = 3;
 
 async function seedDesigns(db) {
   // versi seed tersimpan di settings.design_seed_ver
@@ -300,12 +330,20 @@ async function seedDesigns(db) {
   // 2) pastikan semua desain Memoraa ada (nama & harga ikut katalog)
   for (const d of DEFAULT_DESIGNS) {
     await db.execute(
-      'INSERT OR IGNORE INTO designs (id, name, category, price, is_active, sort_order) VALUES (?, ?, ?, ?, 1, ?)',
+      "INSERT OR IGNORE INTO designs (id, name, type, category, price, is_active, sort_order) VALUES (?, ?, 'wedding', ?, ?, 1, ?)",
       [d.id, d.name, d.category, d.price, d.sort_order]
     );
   }
 
-  // 3) nama situs default lama ikut diperbarui kalau masih default
+  // 3) tema ucapan default (Kejutan Kucing, Taman Mekar, Kado Matcha)
+  for (const d of DEFAULT_UCAPAN_DESIGNS) {
+    await db.execute(
+      "INSERT OR IGNORE INTO designs (id, name, type, category, price, is_active, sort_order) VALUES (?, ?, 'ucapan', '', ?, 1, ?)",
+      [d.id, d.name, d.price, d.sort_order]
+    );
+  }
+
+  // 4) nama situs default lama ikut diperbarui kalau masih default
   try {
     await db.execute(
       "UPDATE settings SET value = 'Form Pemesanan Undangan Memoraa' WHERE key = 'site_name' AND value = 'Form Pesanan Undangan Digital'"
@@ -313,18 +351,23 @@ async function seedDesigns(db) {
   } catch { /* abaikan */ }
 
   await db.execute(
-    "INSERT INTO settings (key, value) VALUES ('design_seed_ver', ?) ON CONFLICT(key) DO UPDATE SET value = '2'",
+    "INSERT INTO settings (key, value) VALUES ('design_seed_ver', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     [String(SEED_VERSION)]
   );
 }
 
 // ============================ DESIGNS ============================
 
-export async function listDesigns(env, { activeOnly = true } = {}) {
-  const sql = activeOnly
-    ? 'SELECT * FROM designs WHERE is_active = 1 ORDER BY sort_order, name'
-    : 'SELECT * FROM designs ORDER BY sort_order, name';
-  const res = await getDb(env).execute(sql);
+export async function listDesigns(env, { activeOnly = true, type = '' } = {}) {
+  const where = [];
+  const args = [];
+  if (activeOnly) where.push('is_active = 1');
+  if (type && ORDER_TYPES.includes(type)) {
+    where.push('type = ?');
+    args.push(type);
+  }
+  const sql = `SELECT * FROM designs ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY sort_order, name`;
+  const res = await getDb(env).execute(sql, args);
   return rowsAsObjects(res.columns, res.rows).map((d) => ({ ...d, is_active: !!d.is_active }));
 }
 
@@ -340,16 +383,18 @@ export function slugify(name) {
   return slug || `desain-${Date.now().toString(36)}`;
 }
 
-export async function createDesign(env, { name, price, description, category, is_active }) {
+export async function createDesign(env, { name, price, description, category, type, is_active }) {
   const db = getDb(env);
+  const designType = ORDER_TYPES.includes(type) ? type : 'wedding';
   let id = slugify(name);
+  if (designType === 'ucapan' && !id.startsWith('ucapan-')) id = `ucapan-${id}`;
   const exists = await getDesign(env, id);
   if (exists) id = `${id}-${generateOrderCode().slice(-4).toLowerCase()}`;
   const sortRes = await db.execute('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM designs');
   const next = rowsAsObjects(sortRes.columns, sortRes.rows)[0].next;
   await db.execute(
-    'INSERT INTO designs (id, name, category, price, description, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, name, category || '', price, description || '', is_active === false ? 0 : 1, Number(next) || 1]
+    'INSERT INTO designs (id, name, type, category, price, description, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, name, designType, category || '', price, description || '', is_active === false ? 0 : 1, Number(next) || 1]
   );
   return getDesign(env, id);
 }
@@ -358,6 +403,7 @@ export async function updateDesign(env, id, patch) {
   const sets = [];
   const args = [];
   if (patch.name !== undefined) { sets.push('name = ?'); args.push(String(patch.name).slice(0, 120)); }
+  if (patch.type !== undefined && ORDER_TYPES.includes(patch.type)) { sets.push('type = ?'); args.push(patch.type); }
   if (patch.category !== undefined) { sets.push('category = ?'); args.push(String(patch.category).slice(0, 40)); }
   if (patch.price !== undefined) { sets.push('price = ?'); args.push(Math.max(0, Number(patch.price) || 0)); }
   if (patch.description !== undefined) { sets.push('description = ?'); args.push(String(patch.description).slice(0, 300)); }
@@ -376,7 +422,8 @@ export async function deleteDesign(env, id) {
 // ============================ ORDERS ============================
 
 const ORDER_COLUMNS = `
-  id, order_code, design_id, design_name, price,
+  id, order_code, order_type, design_id, design_name, price,
+  occasion, sender_nickname, sender_name, recipient_nickname, recipient_name, ucapan_text,
   groom_nickname, groom_name, bride_nickname, bride_name,
   groom_father, groom_mother, bride_father, bride_mother, groom_parents, bride_parents,
   groom_instagram, bride_instagram,
@@ -390,7 +437,8 @@ const ORDER_COLUMNS = `
 `;
 
 const LIST_COLUMNS = `
-  id, order_code, design_id, design_name, price,
+  id, order_code, order_type, design_id, design_name, price,
+  occasion, sender_nickname, sender_name, recipient_nickname, recipient_name, ucapan_text,
   groom_nickname, bride_nickname, groom_name, bride_name,
   groom_father, groom_mother, bride_father, bride_mother, groom_parents, bride_parents,
   akad_date, resepsi_date, ngunduh_date, customer_name, customer_phone,
@@ -399,12 +447,16 @@ const LIST_COLUMNS = `
 
 export const ORDER_STATUSES = ['baru', 'diproses', 'selesai', 'batal'];
 
-export async function listOrders(env, { q = '', status = '', design = '', limit = 500 } = {}) {
+export async function listOrders(env, { q = '', status = '', design = '', type = '', limit = 500 } = {}) {
   const where = [];
   const args = [];
   if (status && ORDER_STATUSES.includes(status)) {
     where.push('status = ?');
     args.push(status);
+  }
+  if (type && ORDER_TYPES.includes(type)) {
+    where.push('order_type = ?');
+    args.push(type);
   }
   if (design) {
     where.push('design_id = ?');
@@ -413,9 +465,9 @@ export async function listOrders(env, { q = '', status = '', design = '', limit 
   if (q) {
     const like = `%${q.replace(/[%_]/g, (c) => `\\${c}`)}%`;
     where.push(
-      "(order_code LIKE ? ESCAPE '\\' OR groom_name LIKE ? ESCAPE '\\' OR bride_name LIKE ? ESCAPE '\\' OR customer_name LIKE ? ESCAPE '\\' OR customer_phone LIKE ? ESCAPE '\\')"
+      "(order_code LIKE ? ESCAPE '\\' OR groom_name LIKE ? ESCAPE '\\' OR bride_name LIKE ? ESCAPE '\\' OR customer_name LIKE ? ESCAPE '\\' OR customer_phone LIKE ? ESCAPE '\\' OR sender_name LIKE ? ESCAPE '\\' OR recipient_name LIKE ? ESCAPE '\\')"
     );
-    args.push(like, like, like, like, like);
+    args.push(like, like, like, like, like, like, like);
   }
   const sql = `SELECT ${LIST_COLUMNS} FROM orders
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
@@ -439,13 +491,16 @@ export async function getOrderByCode(env, code) {
 
 export async function createOrder(env, data) {
   const db = getDb(env);
+  const orderType = ORDER_TYPES.includes(data.order_type) ? data.order_type : 'wedding';
+  const codePrefix = orderType === 'ucapan' ? 'UCP' : 'UND';
   // coba sampai kode unik (tabrakan sangat jarang)
   for (let attempt = 0; attempt < 5; attempt++) {
-    const code = generateOrderCode();
+    const code = generateOrderCode(codePrefix);
     try {
       await db.execute(
         `INSERT INTO orders (
-          order_code, design_id, design_name, price,
+          order_code, order_type, design_id, design_name, price,
+          occasion, sender_nickname, sender_name, recipient_nickname, recipient_name, ucapan_text,
           groom_nickname, groom_name, bride_nickname, bride_name,
           groom_father, groom_mother, bride_father, bride_mother,
           groom_parents, bride_parents,
@@ -457,14 +512,18 @@ export async function createOrder(env, data) {
           photos,
           customer_name, customer_phone, notes, status
         ) VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?, 'baru'
         )`,
         [
-          code, data.design_id, data.design_name, data.price,
+          code, orderType, data.design_id, data.design_name, data.price,
+          data.occasion || '', data.sender_nickname || '', data.sender_name || '',
+          data.recipient_nickname || '', data.recipient_name || '', data.ucapan_text || '',
           data.groom_nickname, data.groom_name, data.bride_nickname, data.bride_name,
           data.groom_father || '', data.groom_mother || '', data.bride_father || '', data.bride_mother || '',
           data.groom_parents || '', data.bride_parents || '',
@@ -516,13 +575,17 @@ export async function deleteOrder(env, id) {
 
 export async function getStats(env) {
   const db = getDb(env);
-  const [totals, byStatus, popular, daily, recent] = await Promise.all([
+  const [totals, byStatus, byType, popular, daily, recent] = await Promise.all([
     db.execute(
       // Estimasi pendapatan hanya menghitung pesanan berstatus 'selesai'
       // (baru/diproses belum dibayar penuh, batal hangus)
       "SELECT COUNT(*) AS total_orders, COALESCE(SUM(CASE WHEN status = 'selesai' THEN price ELSE 0 END), 0) AS revenue FROM orders"
     ),
     db.execute('SELECT status, COUNT(*) AS n FROM orders GROUP BY status'),
+    db.execute(
+      // jumlah & pendapatan per jenis pesanan (wedding vs ucapan) — dashboard tetap satu
+      "SELECT order_type, COUNT(*) AS n, SUM(CASE WHEN status = 'selesai' THEN price ELSE 0 END) AS revenue FROM orders GROUP BY order_type"
+    ),
     db.execute(
       // peringkat popularitas = semua pesanan aktif (non-batal),
       // tapi revenue per desain juga hanya dari pesanan 'selesai' (konsisten dgn kartu pendapatan)
@@ -532,18 +595,23 @@ export async function getStats(env) {
       "SELECT strftime('%Y-%m-%d', created_at, '+7 hours') AS d, COUNT(*) AS n FROM orders WHERE date(created_at, '+7 hours') >= date('now', '+7 hours', '-13 days') GROUP BY d ORDER BY d"
     ),
     db.execute(
-      `SELECT id, order_code, groom_nickname, bride_nickname, design_name, status, price, created_at
+      `SELECT id, order_code, order_type, groom_nickname, bride_nickname, recipient_nickname, design_name, status, price, created_at
        FROM orders ORDER BY created_at DESC, id DESC LIMIT 5`
     ),
   ]);
   const statusMap = {};
   for (const r of rowsAsObjects(byStatus.columns, byStatus.rows)) statusMap[r.status] = Number(r.n);
+  const typeMap = {};
+  for (const r of rowsAsObjects(byType.columns, byType.rows)) {
+    typeMap[r.order_type || 'wedding'] = { count: Number(r.n), revenue: Number(r.revenue) || 0 };
+  }
   const dailyMap = {};
   for (const r of rowsAsObjects(daily.columns, daily.rows)) dailyMap[r.d] = Number(r.n);
   return {
     total_orders: Number(rowsAsObjects(totals.columns, totals.rows)[0].total_orders),
     revenue: Number(rowsAsObjects(totals.columns, totals.rows)[0].revenue),
     by_status: statusMap,
+    by_type: typeMap,
     popular: rowsAsObjects(popular.columns, popular.rows).map((r) => ({
       design_id: r.design_id,
       design_name: r.design_name,
