@@ -125,7 +125,8 @@ async function seedDemoData(db) {
   if (Number(res.n) > 0) return false;
   const insert = db.prepare(`
     INSERT INTO orders (
-      order_code, design_id, design_name, price,
+      order_code, order_type, design_id, design_name, price,
+      occasion, sender_nickname, sender_name, recipient_nickname, recipient_name, ucapan_text,
       groom_nickname, groom_name, bride_nickname, bride_name, groom_parents, bride_parents,
       akad_date, akad_time, akad_venue, akad_address, akad_maps,
       resepsi_date, resepsi_time, resepsi_venue, resepsi_address, resepsi_maps,
@@ -134,18 +135,21 @@ async function seedDemoData(db) {
       customer_name, customer_phone, notes, admin_notes, status,
       created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?, ?,
       datetime('now', ?, ?), datetime('now', ?, ?, '+2 hours'))
   `);
   let seq = 0;
+  const CODE_SUFFIX = ['A7K2', 'BX9M', 'QW3N', 'ZP8L', 'TR5C', 'JM4V', 'KD7X', 'NB2R', 'FG9T', 'HV3W', 'LC6Y', 'SD5Q'];
   for (const o of DEMO_ORDERS) {
     seq += 1;
     // beri jam berbeda supaya grafik harian bervariasi
     const dayMod = `-${o.age || seq} days`;
     const hourMod = `-${(seq * 7) % 11} hours`;
-    const code = `UND-${String(260101 + seq * 7).slice(0, 6)}-${['A7K2', 'BX9M', 'QW3N', 'ZP8L', 'TR5C', 'JM4V', 'KD7X', 'NB2R', 'FG9T', 'HV3W', 'LC6Y', 'SD5Q'][seq - 1]}`;
+    const code = `UND-${String(260101 + seq * 7).slice(0, 6)}-${CODE_SUFFIX[seq - 1]}`;
     const maps = (venue) => (venue ? 'https://maps.google.com/?q=' + encodeURIComponent(venue) : '');
     insert.run(
-      code, o.design[0], o.design[1], o.design[2],
+      code, 'wedding', o.design[0], o.design[1], o.design[2],
+      '', '', '', '', '', '',
       o.groom[0], o.groom[1], o.bride[0], o.bride[1], o.parents[0], o.parents[1],
       o.akad[1] || '', o.akad[2] || '', o.akad[3] || '', o.akad[4] || '', maps(o.akad[3]),
       o.resepsi[1] || '', o.resepsi[2] || '', o.resepsi[3] || '', o.resepsi[4] || '', maps(o.resepsi[3]),
@@ -158,6 +162,54 @@ async function seedDemoData(db) {
       `62${String(81234567890 + seq * 137).slice(0, 10)}`, '',
       o.status === 'batal' ? 'Client membatalkan karena menunda acara.' : '',
       o.status,
+      dayMod, hourMod, dayMod, hourMod
+    );
+  }
+
+  // 3 pesanan ucapan demo (ulang tahun, anniversary, wisuda)
+  const UCP_DEMO = [
+    {
+      design: ['ucapan-kejutan-kucing', 'Kejutan Kucing', 20000],
+      occasion: 'ulang-tahun',
+      sender: ['Dinda', 'Dinda Ayu Permata'],
+      recipient: ['Salsa', 'Salsabila Rahma'],
+      text: 'Selamat ulang tahun ke-20, Salsa! Semoga tahun baru ini penuh kebahagiaan, cat-cute yang menggemaskan, dan semua mimpi yang kamu tanam tahun lalu akhirnya mekar. Jangan lupa bahagia ya hari ini!',
+      customer: 'Dinda Ayu', status: 'baru', age: 1,
+    },
+    {
+      design: ['ucapan-taman-mekar', 'Taman Mekar', 20000],
+      occasion: 'anniversary',
+      sender: ['Raka', 'Raka Dwi Prasetyo'],
+      recipient: ['Nayla', 'Nayla Ayu Wulandari'],
+      text: 'Happy anniversary tahun ke-3, Nayla sayang. Tiga tahun ini kayak taman yang kita rawat bareng — kadang hujan, tapi bunganya makin banyak dan makin indah. Terima kasih sudah selalu bertahan bersamaku.',
+      customer: 'Raka Dwi', status: 'diproses', age: 3,
+    },
+    {
+      design: ['ucapan-kado-matcha', 'Kado Matcha', 20000],
+      occasion: 'wisuda',
+      sender: ['Mama', 'Endang Sri Wahyuni'],
+      recipient: ['Fajar', 'Fajar Adi Nugroho'],
+      text: 'Selamat wisuda, Nak! Empat tahun perjuangan akhirnya terbayar. Semoga masa depanmu selembut matcha favoritmu, dan setiap langkahmu selalu dijalan yang benar. Mama dan papa bangga banget.',
+      customer: 'Endang Sri', status: 'selesai', age: 5,
+    },
+  ];
+  for (const u of UCP_DEMO) {
+    seq += 1;
+    const dayMod = `-${u.age} days`;
+    const hourMod = `-${(seq * 7) % 11} hours`;
+    const code = `UCP-${String(260101 + seq * 7).slice(0, 6)}-${CODE_SUFFIX[(seq - 1) % CODE_SUFFIX.length]}`;
+    insert.run(
+      code, 'ucapan', u.design[0], u.design[1], u.design[2],
+      u.occasion, u.sender[0], u.sender[1], u.recipient[0], u.recipient[1], u.text,
+      '', '', '', '', '', '',
+      '', '', '', '', '',
+      '', '', '', '', '',
+      '', '', '', '', '',
+      '',
+      '', '', '',
+      u.customer,
+      `62${String(81234567890 + seq * 137).slice(0, 10)}`, '', '',
+      u.status,
       dayMod, hourMod, dayMod, hourMod
     );
   }
