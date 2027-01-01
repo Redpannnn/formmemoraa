@@ -2,9 +2,17 @@
 window.Dashboard = (function () {
   'use strict';
 
+  const OCCASION_LABELS = {
+    'ulang-tahun': 'Ulang Tahun',
+    anniversary: 'Anniversary',
+    wisuda: 'Wisuda',
+    kelahiran: 'Kelahiran Bayi',
+    lainnya: 'Lainnya',
+  };
+
   let orders = [];
   let designs = [];
-  let filters = { q: '', status: '', design: '' };
+  let filters = { q: '', status: '', design: '', type: '' };
   let loaded = false;
 
   // ================= INIT =================
@@ -18,6 +26,11 @@ window.Dashboard = (function () {
       filters.q = e.target.value.trim();
       renderTable();
     }, 250));
+
+    document.getElementById('filter-type').addEventListener('change', (e) => {
+      filters.type = e.target.value;
+      renderTable();
+    });
 
     document.getElementById('filter-design').addEventListener('change', (e) => {
       filters.design = e.target.value;
@@ -65,8 +78,11 @@ window.Dashboard = (function () {
     document.getElementById('stat-selesai').textContent = stats.by_status.selesai || 0;
     document.getElementById('stat-revenue').textContent = U.fmtRp(stats.revenue);
 
-    // chips status
+    // chips status + jenis pesanan (wedding & ucapan digabung dalam 1 dashboard)
+    const byType = stats.by_type || {};
     const chips = [
+      ['wedding', 'Wedding', (byType.wedding || {}).count || 0],
+      ['ucapan', 'Ucapan', (byType.ucapan || {}).count || 0],
       ['gold', 'Baru', stats.by_status.baru || 0],
       ['blue', 'Diproses', stats.by_status.diproses || 0],
       ['green', 'Selesai', stats.by_status.selesai || 0],
@@ -130,8 +146,10 @@ window.Dashboard = (function () {
     return orders.filter((o) => {
       if (filters.status && o.status !== filters.status) return false;
       if (filters.design && o.design_id !== filters.design) return false;
+      if (filters.type && (o.order_type || 'wedding') !== filters.type) return false;
       if (q) {
         const hay = [o.order_code, o.groom_nickname, o.groom_name, o.bride_nickname, o.bride_name,
+          o.sender_nickname, o.sender_name, o.recipient_nickname, o.recipient_name,
           o.customer_name, o.customer_phone].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
@@ -144,19 +162,38 @@ window.Dashboard = (function () {
     return d ? U.fmtDateWIB(d) : '-';
   }
 
+  // badge jenis pesanan (wedding / ucapan)
+  function typeBadge(o) {
+    const isUcapan = String(o.order_type || 'wedding') === 'ucapan';
+    return isUcapan
+      ? '<span class="type-badge tb-ucapan">Ucapan</span>'
+      : '<span class="type-badge tb-wedding">Wedding</span>';
+  }
+
+  // kolom "Mempelai / Penerima": wedding → Rizky & Anisa; ucapan → Salsa (dari Dinda)
+  function peopleCell(o) {
+    if (String(o.order_type || 'wedding') === 'ucapan') {
+      const to = o.recipient_nickname || o.recipient_name || '-';
+      const from = o.sender_nickname || o.sender_name || '';
+      return from ? `${U.esc(to)} <span class="cell-muted">(dari ${U.esc(from)})</span>` : U.esc(to);
+    }
+    return `${U.esc(o.groom_nickname)} &amp; ${U.esc(o.bride_nickname)}`;
+  }
+
   function renderTable() {
     const body = document.getElementById('orders-body');
     const empty = document.getElementById('orders-empty');
     const rows = filteredOrders();
     empty.hidden = rows.length > 0;
     if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="7" class="loading-note">${orders.length ? 'Tidak ada yang cocok dengan filter.' : 'Belum ada pesanan.'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="8" class="loading-note">${orders.length ? 'Tidak ada yang cocok dengan filter.' : 'Belum ada pesanan.'}</td></tr>`;
       return;
     }
     body.innerHTML = rows.map((o) => `
       <tr class="row-click" data-id="${o.id}" data-code="${U.esc(o.order_code)}">
         <td class="cell-code">${U.esc(o.order_code)}</td>
-        <td>${U.esc(o.groom_nickname)} &amp; ${U.esc(o.bride_nickname)}</td>
+        <td>${typeBadge(o)}</td>
+        <td>${peopleCell(o)}</td>
         <td>${U.esc(o.design_name)}</td>
         <td class="cell-muted">${U.esc(eventDate(o))}</td>
         <td>${U.fmtRp(o.price)}</td>
@@ -339,44 +376,9 @@ window.Dashboard = (function () {
     `;
   }
 
-  function renderDrawer(order) {
-    const root = document.getElementById('drawer-root');
-    const head = root.querySelector('.drawer-head');
-    const body = root.querySelector('.drawer-body');
-    if (!head || !body) return;
-    head.innerHTML = `
-      <div>
-        <h3>${U.esc(order.groom_nickname)} &amp; ${U.esc(order.bride_nickname)}</h3>
-        <span class="code-line">${U.esc(order.order_code)} · ${U.esc(order.design_name)} · ${U.fmtRp(order.price)}</span>
-      </div>
-      <button class="drawer-close" aria-label="Tutup">&times;</button>
-    `;
-    head.querySelector('.drawer-close').addEventListener('click', () => {
-      document.getElementById('drawer-root').innerHTML = '';
-    });
-
-    body.innerHTML = `
-      <div class="drawer-actions">
-        ${U.STATUS_ORDER.map((s) => `<button type="button" class="mini-btn act-status" data-status="${s}">Tandai ${U.esc(U.STATUS_LABELS[s])}</button>`).join('')}
-        <button type="button" class="mini-btn act-status" data-status="batal">Tandai Batal</button>
-      </div>
-      <div class="drawer-actions">
-        <a class="btn-primary" style="padding:10px 18px" target="_blank" rel="noopener"
-           href="${U.esc(U.waLink(order.customer_phone, `Halo ${order.customer_name}! Terima kasih sudah memesan undangan digital (${order.order_code}).`))}">
-          Chat WA Client
-        </a>
-        <button type="button" class="btn-ghost" data-copy-code>Salin Kode</button>
-        <button type="button" class="btn-ghost" data-copy-data>Salin Semua Data</button>
-      </div>
-
-      <div class="drawer-group">
-        <h4>Status Pesanan</h4>
-        ${U.statusBadge(order.status)}
-        <p class="cell-muted" style="margin:6px 0 0; font-size:12px;">
-          Dipesan ${U.esc(U.fmtDateTimeWIB(order.created_at))} · Diubah ${U.esc(U.fmtDateTimeWIB(order.updated_at))}
-        </p>
-      </div>
-
+  // ---------- isi drawer: wedding (logika lama) ----------
+  function weddingGroups(order) {
+    return `
       <div class="drawer-group">
         <h4>Data Mempelai</h4>
         ${row('Pria (panggilan)', order.groom_nickname)}
@@ -409,6 +411,78 @@ window.Dashboard = (function () {
         ${giftRows(order)}
         ${row('Musik', order.music_pref)}
       </div>
+    `;
+  }
+
+  // ---------- isi drawer: ucapan (jenis pesanan baru) ----------
+  function ucapanGroups(order) {
+    return `
+      <div class="drawer-group">
+        <h4>Data Ucapan</h4>
+        ${row('Jenis ucapan', OCCASION_LABELS[order.occasion] || (order.occasion ? order.occasion : ''))}
+        ${row('Pengirim (panggilan)', order.sender_nickname)}
+        ${row('Pengirim (lengkap)', order.sender_name)}
+        ${row('Penerima (panggilan)', order.recipient_nickname)}
+        ${row('Penerima (lengkap)', order.recipient_name)}
+        ${row('Tema', order.design_name)}
+      </div>
+
+      <div class="drawer-group">
+        <h4>Isi Ucapan</h4>
+        ${order.ucapan_text
+          ? `<p class="ucapan-preview">${U.esc(order.ucapan_text).replace(/\n/g, '<br>')}</p>`
+          : '<p class="loading-note">Tidak ada isi ucapan.</p>'}
+      </div>
+    `;
+  }
+
+  function renderDrawer(order) {
+    const root = document.getElementById('drawer-root');
+    const head = root.querySelector('.drawer-head');
+    const body = root.querySelector('.drawer-body');
+    if (!head || !body) return;
+    const isUcapan = String(order.order_type || 'wedding') === 'ucapan';
+    const headTitle = isUcapan
+      ? `Ucapan untuk ${order.recipient_nickname || order.recipient_name || '-'}`
+      : `${order.groom_nickname} & ${order.bride_nickname}`;
+    head.innerHTML = `
+      <div>
+        <h3>${U.esc(headTitle)} ${typeBadge(order)}</h3>
+        <span class="code-line">${U.esc(order.order_code)} · ${U.esc(order.design_name)} · ${U.fmtRp(order.price)}</span>
+      </div>
+      <button class="drawer-close" aria-label="Tutup">&times;</button>
+    `;
+    head.querySelector('.drawer-close').addEventListener('click', () => {
+      document.getElementById('drawer-root').innerHTML = '';
+    });
+
+    const waGreeting = isUcapan
+      ? `Halo ${order.customer_name}! Terima kasih sudah memesan ucapan digital (${order.order_code}).`
+      : `Halo ${order.customer_name}! Terima kasih sudah memesan undangan digital (${order.order_code}).`;
+
+    body.innerHTML = `
+      <div class="drawer-actions">
+        ${U.STATUS_ORDER.map((s) => `<button type="button" class="mini-btn act-status" data-status="${s}">Tandai ${U.esc(U.STATUS_LABELS[s])}</button>`).join('')}
+        <button type="button" class="mini-btn act-status" data-status="batal">Tandai Batal</button>
+      </div>
+      <div class="drawer-actions">
+        <a class="btn-primary" style="padding:10px 18px" target="_blank" rel="noopener"
+           href="${U.esc(U.waLink(order.customer_phone, waGreeting))}">
+          Chat WA Client
+        </a>
+        <button type="button" class="btn-ghost" data-copy-code>Salin Kode</button>
+        <button type="button" class="btn-ghost" data-copy-data>Salin Semua Data</button>
+      </div>
+
+      <div class="drawer-group">
+        <h4>Status Pesanan</h4>
+        ${U.statusBadge(order.status)}
+        <p class="cell-muted" style="margin:6px 0 0; font-size:12px;">
+          Dipesan ${U.esc(U.fmtDateTimeWIB(order.created_at))} · Diubah ${U.esc(U.fmtDateTimeWIB(order.updated_at))}
+        </p>
+      </div>
+
+      ${isUcapan ? ucapanGroups(order) : weddingGroups(order)}
 
       <div class="drawer-group">
         <h4>Data Pemesan</h4>
@@ -442,37 +516,53 @@ window.Dashboard = (function () {
     });
     body.querySelector('[data-copy-code]').addEventListener('click', () => U.copyText(order.order_code));
     body.querySelector('[data-copy-data]').addEventListener('click', () => {
-      const evLine = (label, ev) => (ev.date || ev.time || ev.timeEnd || ev.venue || ev.address || ev.maps)
-        ? `${label}: ${ev.date || '-'} ${timeRange(ev.time, ev.timeEnd) || ''} — ${ev.venue || '-'} (${ev.address || '-'}) Maps: ${ev.maps || '-'}`.replace(/\s+/g, ' ')
-        : `${label}: -`;
-      const giftItems = parseGiftItems(order);
-      const giftText = giftItems && giftItems.length
-        ? giftItems
-            .map((g, i) => `${i + 1}. ${[g.platform, g.number, g.name ? 'a.n. ' + g.name : ''].filter(Boolean).join(' · ') || '-'}`)
-            .join('\n')
-        : (order.gift_info || '-');
-      const photoUrls = parsePhotos(order);
-      const photoText = photoUrls.length
-        ? '\n' + photoUrls.map((u, i) => `${i + 1}. ${u}`).join('\n')
-        : ' -';
-      const lines = [
-        `Kode: ${order.order_code}`,
-        `Desain: ${order.design_name} (${U.fmtRp(order.price)})`,
-        `Mempelai: ${order.groom_nickname} (${order.groom_name}) & ${order.bride_nickname} (${order.bride_name})`,
-        `Ortu pria: ${parentsText(order.groom_father, order.groom_mother, order.groom_parents) || '-'}`,
-        `Ortu wanita: ${parentsText(order.bride_father, order.bride_mother, order.bride_parents) || '-'}`,
-        `IG pria: ${order.groom_instagram ? '@' + order.groom_instagram : '-'}`,
-        `IG wanita: ${order.bride_instagram ? '@' + order.bride_instagram : '-'}`,
-        evLine('Akad', { date: order.akad_date, time: order.akad_time, timeEnd: order.akad_time_end, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps }),
-        evLine('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, timeEnd: order.resepsi_time_end, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps }),
-        evLine('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, timeEnd: order.ngunduh_time_end, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps }),
-        `Story: ${order.love_story || '-'}`,
-        `Hadiah:\n${giftText}`,
-        `Musik: ${order.music_pref || '-'}`,
-        `Foto (${photoUrls.length}):${photoText}`,
-        `Pemesan: ${order.customer_name} (${order.customer_phone})`,
-        `Catatan: ${order.notes || '-'}`,
-      ];
+      const isUcapan = String(order.order_type || 'wedding') === 'ucapan';
+      let lines;
+      if (isUcapan) {
+        lines = [
+          `Kode: ${order.order_code}`,
+          `Jenis: Ucapan${order.occasion ? ` — ${OCCASION_LABELS[order.occasion] || order.occasion}` : ''}`,
+          `Tema: ${order.design_name} (${U.fmtRp(order.price)})`,
+          `Pengirim: ${order.sender_nickname} (${order.sender_name})`,
+          `Penerima: ${order.recipient_nickname} (${order.recipient_name})`,
+          `Isi ucapan:\n${order.ucapan_text || '-'}`,
+          `Pemesan: ${order.customer_name} (${order.customer_phone})`,
+          `Catatan: ${order.notes || '-'}`,
+        ];
+      } else {
+        const evLine = (label, ev) => (ev.date || ev.time || ev.timeEnd || ev.venue || ev.address || ev.maps)
+          ? `${label}: ${ev.date || '-'} ${timeRange(ev.time, ev.timeEnd) || ''} — ${ev.venue || '-'} (${ev.address || '-'}) Maps: ${ev.maps || '-'}`.replace(/\s+/g, ' ')
+          : `${label}: -`;
+        const giftItems = parseGiftItems(order);
+        const giftText = giftItems && giftItems.length
+          ? giftItems
+              .map((g, i) => `${i + 1}. ${[g.platform, g.number, g.name ? 'a.n. ' + g.name : ''].filter(Boolean).join(' · ') || '-'}`)
+              .join('\n')
+          : (order.gift_info || '-');
+        const photoUrls = parsePhotos(order);
+        const photoText = photoUrls.length
+          ? '\n' + photoUrls.map((u, i) => `${i + 1}. ${u}`).join('\n')
+          : ' -';
+        lines = [
+          `Kode: ${order.order_code}`,
+          `Jenis: Wedding`,
+          `Desain: ${order.design_name} (${U.fmtRp(order.price)})`,
+          `Mempelai: ${order.groom_nickname} (${order.groom_name}) & ${order.bride_nickname} (${order.bride_name})`,
+          `Ortu pria: ${parentsText(order.groom_father, order.groom_mother, order.groom_parents) || '-'}`,
+          `Ortu wanita: ${parentsText(order.bride_father, order.bride_mother, order.bride_parents) || '-'}`,
+          `IG pria: ${order.groom_instagram ? '@' + order.groom_instagram : '-'}`,
+          `IG wanita: ${order.bride_instagram ? '@' + order.bride_instagram : '-'}`,
+          evLine('Akad', { date: order.akad_date, time: order.akad_time, timeEnd: order.akad_time_end, venue: order.akad_venue, address: order.akad_address, maps: order.akad_maps }),
+          evLine('Resepsi', { date: order.resepsi_date, time: order.resepsi_time, timeEnd: order.resepsi_time_end, venue: order.resepsi_venue, address: order.resepsi_address, maps: order.resepsi_maps }),
+          evLine('Ngunduh Mantu', { date: order.ngunduh_date, time: order.ngunduh_time, timeEnd: order.ngunduh_time_end, venue: order.ngunduh_venue, address: order.ngunduh_address, maps: order.ngunduh_maps }),
+          `Story: ${order.love_story || '-'}`,
+          `Hadiah:\n${giftText}`,
+          `Musik: ${order.music_pref || '-'}`,
+          `Foto (${photoUrls.length}):${photoText}`,
+          `Pemesan: ${order.customer_name} (${order.customer_phone})`,
+          `Catatan: ${order.notes || '-'}`,
+        ];
+      }
       U.copyText(lines.join('\n'));
     });
     body.querySelector('[data-save-notes]').addEventListener('click', async () => {
@@ -502,13 +592,14 @@ window.Dashboard = (function () {
 
   async function openDesignManager() {
     let m;
+    let typeTab = ''; // '' = semua | 'wedding' | 'ucapan'
     const render = (list, msg) => {
       m.el.querySelector('.design-list').innerHTML = (msg ? `<p class="loading-note">${U.esc(msg)}</p>` : '') +
         (list.length ? list.map((d) => `
           <div class="design-row" data-id="${U.esc(d.id)}">
             <div class="info">
               <div class="name">${U.esc(d.name)} ${d.is_active ? '' : '<span class="inactive-tag">NONAKTIF</span>'}</div>
-              <div class="desc">${U.fmtRp(d.price)} · ${U.esc(catLabel(d.category))}</div>
+              <div class="desc">${d.type === 'ucapan' ? 'Tema Ucapan' : 'Undangan'} · ${U.fmtRp(d.price)}${d.type !== 'ucapan' ? ' · ' + U.esc(catLabel(d.category)) : ''}</div>
             </div>
             <div class="tools">
               <button type="button" class="mini-btn" data-copy-link title="Salin link order desain ini">Salin Link</button>
@@ -518,20 +609,37 @@ window.Dashboard = (function () {
           </div>
         `).join('') : '<p class="loading-note">Belum ada desain.</p>');
     };
+    const applyTab = () => {
+      const list = designs.filter((d) => !typeTab || (d.type || 'wedding') === typeTab);
+      render(list, '');
+    };
 
     m = U.openModal(`
-      <div class="modal-head"><h3>Kelola Desain Undangan</h3><button class="drawer-close" data-close>&times;</button></div>
+      <div class="modal-head"><h3>Kelola Desain &amp; Tema</h3><button class="drawer-close" data-close>&times;</button></div>
       <div class="modal-body">
         <p class="cell-muted" style="margin:0 0 12px; font-size:12.5px;">
-          Desain yang aktif otomatis muncul di form pemesanan. Tombol "Salin Link" menghasilkan
-          link <code>?design=…</code> buat dipasang di web template kamu.
+          Desain/tema yang aktif otomatis muncul di form pemesanan (wedding atau ucapan sesuai jenisnya).
+          Tombol "Salin Link" menghasilkan link <code>?design=…</code> buat dipasang di web template kamu.
         </p>
+        <div class="status-tabs" id="design-type-tabs" style="margin-bottom:12px;">
+          <button type="button" class="status-tab active" data-tab="">Semua</button>
+          <button type="button" class="status-tab" data-tab="wedding">Wedding</button>
+          <button type="button" class="status-tab" data-tab="ucapan">Ucapan</button>
+        </div>
         <div class="design-list"><p class="loading-note">Memuat…</p></div>
-        <button type="button" class="btn-outline" data-add>+ Tambah Desain</button>
+        <button type="button" class="btn-outline" data-add>+ Tambah Desain / Tema</button>
       </div>
     `, { wide: true });
 
-    m.el.querySelector('[data-add]').addEventListener('click', () => designForm(null, () => reloadManager(m, render)));
+    m.el.querySelector('#design-type-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (!btn) return;
+      typeTab = btn.dataset.tab;
+      m.el.querySelectorAll('#design-type-tabs .status-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      applyTab();
+    });
+
+    m.el.querySelector('[data-add]').addEventListener('click', () => designForm(null, () => reloadManager(m, () => applyTab())));
     m.el.querySelector('.design-list').addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
@@ -542,21 +650,21 @@ window.Dashboard = (function () {
         const link = `${location.origin}/?design=${encodeURIComponent(id)}`;
         U.copyText(link);
       } else if (btn.dataset.edit !== undefined) {
-        designForm(d, () => reloadManager(m, render));
+        designForm(d, () => reloadManager(m, () => applyTab()));
       } else if (btn.dataset.del !== undefined) {
         const ok = await U.confirmDlg('Hapus desain?', `Desain "${d.name}" akan dihapus dari form. Riwayat pesanan lama tetap tersimpan.`, { okLabel: 'Hapus' });
         if (!ok) return;
         try {
           await U.api(`/api/designs/${id}`, { method: 'DELETE' });
           U.toast('Desain dihapus', 'ok');
-          reloadManager(m, render);
+          reloadManager(m, () => applyTab());
         } catch (err) {
           U.toast('Gagal hapus: ' + err.message, 'err');
         }
       }
     });
 
-    reloadManager(m, render);
+    reloadManager(m, () => applyTab());
   }
 
   async function reloadManager(m, render) {
@@ -573,22 +681,31 @@ window.Dashboard = (function () {
 
   function designForm(design, onDone) {
     const isNew = !design;
+    const currentType = design ? String(design.type || 'wedding') : 'wedding';
     const catOptions = ['adat', 'minimalis', 'ilustrasi', 'luxury', 'photo-series', 'floral'];
     const currentCat = design ? String(design.category || '').toLowerCase() : '';
     const catList = [...new Set([...catOptions, currentCat].filter(Boolean))];
     const m = U.openModal(`
-      <div class="modal-head"><h3>${isNew ? 'Tambah Desain' : 'Edit Desain'}</h3><button class="drawer-close" data-close>&times;</button></div>
+      <div class="modal-head"><h3>${isNew ? 'Tambah Desain / Tema' : 'Edit Desain / Tema'}</h3><button class="drawer-close" data-close>&times;</button></div>
       <div class="modal-body">
         <div class="field">
+          <label>Jenis <em>*</em></label>
+          <select id="d-type">
+            <option value="wedding" ${currentType !== 'ucapan' ? 'selected' : ''}>Undangan Wedding</option>
+            <option value="ucapan" ${currentType === 'ucapan' ? 'selected' : ''}>Tema Ucapan</option>
+          </select>
+          <p class="field-hint">"Tema Ucapan" tampil di form ucapan digital (ulang tahun, anniversary, dll).</p>
+        </div>
+        <div class="field">
           <label>Nama desain <em>*</em></label>
-          <input id="d-name" maxlength="120" placeholder="mis. Parahyangan" value="${U.esc(design?.name || '')}" />
+          <input id="d-name" maxlength="120" placeholder="mis. Parahyangan / Kejutan Kucing" value="${U.esc(design?.name || '')}" />
         </div>
         <div class="field">
           <label>Harga (Rupiah) <em>*</em></label>
           <input id="d-price" type="number" min="0" step="1000" value="${design ? Number(design.price) : ''}" placeholder="mis. 45000" />
         </div>
-        <div class="field">
-          <label>Kategori</label>
+        <div class="field" id="d-cat-field">
+          <label>Kategori (khusus undangan wedding)</label>
           <select id="d-cat">
             ${catList.map((c) => `<option value="${U.esc(c)}" ${currentCat === c ? 'selected' : ''}>${U.esc(catLabel(c))}</option>`).join('')}
             <option value="" ${!currentCat ? 'selected' : ''}>Tanpa kategori</option>
@@ -604,6 +721,12 @@ window.Dashboard = (function () {
         </div>
       </div>
     `);
+    const typeSel = m.el.querySelector('#d-type');
+    const catField = m.el.querySelector('#d-cat-field');
+    const syncCatVisibility = () => { catField.hidden = typeSel.value === 'ucapan'; };
+    typeSel.addEventListener('change', syncCatVisibility);
+    syncCatVisibility();
+
     m.el.querySelector('[data-cancel]').addEventListener('click', m.close);
     m.el.querySelector('[data-save]').addEventListener('click', async () => {
       const name = m.el.querySelector('#d-name').value.trim();
@@ -613,7 +736,8 @@ window.Dashboard = (function () {
       const body = {
         name,
         price,
-        category: m.el.querySelector('#d-cat').value,
+        type: typeSel.value,
+        category: typeSel.value === 'ucapan' ? '' : m.el.querySelector('#d-cat').value,
         is_active: m.el.querySelector('#d-active').checked,
       };
       try {
@@ -683,7 +807,8 @@ window.Dashboard = (function () {
   function exportCsv() {
     if (!orders.length) { U.toast('Belum ada data buat diexport', 'err'); return; }
     const cols = [
-      'order_code', 'status', 'design_name', 'price',
+      'order_code', 'order_type', 'occasion', 'status', 'design_name', 'price',
+      'sender_nickname', 'sender_name', 'recipient_nickname', 'recipient_name', 'ucapan_text',
       'groom_nickname', 'groom_name', 'groom_instagram',
       'bride_nickname', 'bride_name', 'bride_instagram',
       'groom_father', 'groom_mother', 'bride_father', 'bride_mother',
