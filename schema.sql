@@ -9,6 +9,7 @@
 CREATE TABLE IF NOT EXISTS designs (
   id           TEXT PRIMARY KEY,              -- slug, mis. 'basic-parahyangan'
   name         TEXT NOT NULL,                 -- mis. 'Parahyangan'
+  type         TEXT NOT NULL DEFAULT 'wedding', -- wedding | ucapan
   category     TEXT NOT NULL DEFAULT '',      -- adat|minimalis|ilustrasi|luxury|photo-series|floral
   price        INTEGER NOT NULL DEFAULT 0,    -- dalam Rupiah
   description  TEXT NOT NULL DEFAULT '',
@@ -19,7 +20,8 @@ CREATE TABLE IF NOT EXISTS designs (
 
 CREATE TABLE IF NOT EXISTS orders (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
-  order_code      TEXT NOT NULL UNIQUE,        -- mis. UND-260119-A7K2
+  order_code      TEXT NOT NULL UNIQUE,        -- mis. UND-260119-A7K2 (wedding) / UCP-260119-A7K2 (ucapan)
+  order_type      TEXT NOT NULL DEFAULT 'wedding', -- wedding | ucapan
   -- snapshot desain saat pemesanan (tahan histori walau desain dihapus)
   design_id       TEXT NOT NULL DEFAULT '',
   design_name     TEXT NOT NULL DEFAULT '',
@@ -63,6 +65,13 @@ CREATE TABLE IF NOT EXISTS orders (
   -- ekstra
   instagram       TEXT NOT NULL DEFAULT '',    -- (lama) IG pasangan sekali — sekarang per mempelai
   love_story      TEXT NOT NULL DEFAULT '',
+  -- pesanan ucapan (order_type='ucapan')
+  occasion        TEXT NOT NULL DEFAULT '',    -- ulang-tahun|anniversary|wisuda|kelahiran|lainnya
+  sender_nickname TEXT NOT NULL DEFAULT '',    -- nama panggilan pengirim
+  sender_name     TEXT NOT NULL DEFAULT '',    -- nama lengkap pengirim
+  recipient_nickname TEXT NOT NULL DEFAULT '', -- nama panggilan penerima
+  recipient_name  TEXT NOT NULL DEFAULT '',    -- nama lengkap penerima
+  ucapan_text     TEXT NOT NULL DEFAULT '',    -- isi ucapan
   gift_info       TEXT NOT NULL DEFAULT '',    -- ringkasan hadiah (kompatibel data lama & CSV)
   gift_items      TEXT NOT NULL DEFAULT '',    -- daftar hadiah JSON [{platform,number,name}] (bisa >1)
   gift_platform   TEXT NOT NULL DEFAULT '',    -- hadiah ke-1: platform (BRI, BCA, dll)
